@@ -1,0 +1,7 @@
+https://github.com/mpopv/magsafe-cli/tree/v0.12.0
+d294cff6bc29d0296c6ff1c0738a812779fb49ee  LICENSE
+73027451d6d0e5d7647c8ca1e9553ee97f437729  src/error.h
+07e4dd31e859dc8cdff9e994c9701b39d7d4269f  src/hpm.h
+b33362d6948e9c905dabe2065d0bc761cd112095  src/hpm.c
+442fa4f346b7c2549e9987244972cdcd3cf092ce  src/firmware.h
+bb4f494ddfd51eebf5901d387dd6f7455864531a  src/firmware.c

@@ -1,6 +1,6 @@
 # 构建与测试
 
-目标架构为 arm64，应用部署目标为 macOS 14。普通用户请优先下载 [DMG 安装包](https://github.com/DRikka1/MianDeng/releases/download/v1.0.0-beta.1/MianDeng-1.0.0-beta.1-arm64.dmg)。仓库不包含开发者证书、配对链接或个人偏好文件。
+目标架构为 arm64，应用部署目标为 macOS 14。普通用户请优先下载 [DMG 安装包](https://github.com/DRikka1/MianDeng/releases/download/v1.0.0-beta.2/MianDeng-1.0.0-beta.2-arm64.dmg)。仓库不包含开发者证书、配对链接或个人偏好文件。
 
 ## 公开测试版
 
@@ -13,6 +13,8 @@ bash build.sh
 ```
 
 输出为 `dist/眠灯.app`。构建默认使用临时签名和本机快捷指令链接。复制到应用程序目录后再运行。第一次安装和签名变化后的组件更新需要管理员授权。测试使用模拟线缆和本地匿名 XPC，不会安装系统服务。
+
+如需复核界面，在有图形会话的 Mac 上运行 `bash Tools/preview.sh`。它使用独立的模拟数据，检查时间区展开、连续切换、关闭和重新打开，并把十二张浅色及深色预览存到 `.build/previews`。发布版排除了预览入口。图标和安装背景由 `Tools/Art.swift` 与 `App/Emblem.swift` 在构建时生成。
 
 ## 带团队标识的本地构建
 

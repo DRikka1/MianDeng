@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Matt Popovich
+// MianDeng adaptation: use the validated port and report its layout to the caller.
 
 #include "hpm.h"
 #include "error.h"
@@ -47,87 +48,19 @@ static CFUUIDRef interface_type(void) {
                                         0xbe, 0xe0, 0x5c, 0xd8, 0x83, 0xc7, 0xb1);
 }
 
-static bool property_is_true(io_registry_entry_t entry, CFStringRef key) {
-  CFTypeRef value = IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0);
-  bool result = value && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue(value);
-  if (value) CFRelease(value);
-  return result;
-}
-
-static bool property_is_string(io_registry_entry_t entry, CFStringRef key, CFStringRef expected) {
-  CFTypeRef value = IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0);
-  bool result = value && CFGetTypeID(value) == CFStringGetTypeID() && CFEqual(value, expected);
-  if (value) CFRelease(value);
-  return result;
-}
-
-static bool property_is_number(io_registry_entry_t entry, CFStringRef key, int expected) {
-  CFTypeRef value = IORegistryEntryCreateCFProperty(entry, key, kCFAllocatorDefault, 0);
-  int actual = 0;
-  bool result = value && CFGetTypeID(value) == CFNumberGetTypeID() &&
-                CFNumberGetValue(value, kCFNumberIntType, &actual) && actual == expected;
-  if (value) CFRelease(value);
-  return result;
-}
-
-/* Find the single active MagSafe 3 port and its AppleHPM grandparent. */
-static int find_port(io_service_t *port_out, io_service_t *hpm_out, char *error, size_t size) {
-  io_iterator_t iterator = IO_OBJECT_NULL;
-  IOReturn result = IOServiceGetMatchingServices(
-      kIOMainPortDefault, IOServiceMatching("AppleHPMInterfaceType11"), &iterator);
-  if (result != kIOReturnSuccess)
-    return fail(error, size, "cannot search for the MagSafe port (0x%08x)", (unsigned)result);
-  io_service_t port = IOIteratorNext(iterator);
-  io_service_t extra = IOIteratorNext(iterator);
-  IOObjectRelease(iterator);
-  if (!port || extra) {
-    if (port) IOObjectRelease(port);
-    if (extra) IOObjectRelease(extra);
-    return fail(error, size, port ? "found more than one MagSafe port" : "no MagSafe port found");
-  }
-  if (!property_is_true(port, CFSTR("ConnectionActive"))) {
-    IOObjectRelease(port);
-    return fail(error, size, "no cable is connected to the MagSafe port");
-  }
-  io_registry_entry_t hal = IO_OBJECT_NULL, hpm = IO_OBJECT_NULL;
-  if (!property_is_string(port, CFSTR("PortTypeDescription"), CFSTR("MagSafe 3")) ||
-      !property_is_number(port, CFSTR("PortNumber"), 1) ||
-      !property_is_number(port, CFSTR("PortType"), 17) ||
-      IORegistryEntryGetParentEntry(port, kIOServicePlane, &hal) != kIOReturnSuccess ||
-      !IOObjectConformsTo(hal, "AppleHPMDeviceHALType3") ||
-      IORegistryEntryGetParentEntry(hal, kIOServicePlane, &hpm) != kIOReturnSuccess ||
-      !IOObjectConformsTo(hpm, "AppleHPM")) {
-    if (hal) IOObjectRelease(hal);
-    if (hpm) IOObjectRelease(hpm);
-    IOObjectRelease(port);
-    return fail(error, size, "unsupported MagSafe port layout");
-  }
-  IOObjectRelease(hal);
-  *port_out = port;
-  *hpm_out = hpm;
-  return 0;
-}
-
-bool hpm_connected(void) {
-  io_service_t port, hpm;
-  if (find_port(&port, &hpm, NULL, 0)) return false;
-  IOObjectRelease(hpm);
-  IOObjectRelease(port);
-  return true;
-}
-
-int hpm_open(HpmClient **output, char *error, size_t size) {
+int hpm_open(HpmClient **output, MDPortInfo *port, char *error, size_t size) {
   *output = NULL;
   HpmClient *client = calloc(1, sizeof(*client));
   if (!client) return fail(error, size, "out of memory");
-  if (find_port(&client->port, &client->hpm, error, size)) {
+  if (md_find_port(&client->port, &client->hpm, port) != PORT_OK) {
     free(client);
     return -1;
   }
   SInt32 score = 0;
   IOReturn result = IOCreatePlugInInterfaceForService(
       client->hpm, plugin_type(), kIOCFPlugInInterfaceID, &client->plugin, &score);
-  if (result != kIOReturnSuccess || !client->plugin) {
+  if (result != kIOReturnSuccess || !client->plugin || !*client->plugin ||
+      !(*client->plugin)->QueryInterface) {
     hpm_close(client);
     return fail(error, size, "cannot open the AppleHPM plugin (0x%08x)",
                 (unsigned)(result ? result : kIOReturnError));
@@ -135,7 +68,8 @@ int hpm_open(HpmClient **output, char *error, size_t size) {
   HRESULT status = (*client->plugin)
                        ->QueryInterface(client->plugin, CFUUIDGetUUIDBytes(interface_type()),
                                         (LPVOID *)&client->interface);
-  if (status != S_OK || !client->interface) {
+  if (status != S_OK || !client->interface || !*client->interface ||
+      !(*client->interface)->atomic) {
     hpm_close(client);
     return fail(error, size, "cannot open the AppleHPM interface (0x%08x)", (unsigned)status);
   }
@@ -145,8 +79,9 @@ int hpm_open(HpmClient **output, char *error, size_t size) {
 
 void hpm_close(HpmClient *client) {
   if (!client) return;
-  if (client->interface) (*client->interface)->Release(client->interface);
-  if (client->plugin) IODestroyPlugInInterface(client->plugin);
+  if (client->interface && *client->interface && (*client->interface)->Release)
+    (*client->interface)->Release(client->interface);
+  if (client->plugin && *client->plugin) IODestroyPlugInInterface(client->plugin);
   if (client->hpm) IOObjectRelease(client->hpm);
   if (client->port) IOObjectRelease(client->port);
   free(client);
@@ -162,7 +97,7 @@ static int transfer(HpmClient *client, uint16_t offset, const void *input, size_
       read ? offset == 0x2800 || offset == 0x3c00 || offset == 0x5000 : input && offset == 0x5000;
   if (!client || !allowed || length < 4 || length > 24 || length % 4)
     return fail(error, size, "unsupported cable request");
-  if (!property_is_true(client->port, CFSTR("ConnectionActive")))
+  if (!md_port_connected(client->port))
     return fail(error, size, "the MagSafe cable is disconnected");
 
   /* SOP' (cable) target, byte count, a flag set on every observed request,

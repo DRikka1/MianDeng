@@ -138,12 +138,14 @@ struct LightPolicy {
 }
 
 enum CableStatus: String, Codable {
-    case absent, reading, dimmed, normal, unsupported, failed
+    case absent, reading, dimmed, normal, unsupported, failed, portIssue
 }
 struct Reading: Codable, Equatable {
     var state: CableStatus = .reading
     var reason: Reason = .ordinary
     var firmware = ""
+    var port: String = ""
+    var diagnostic: String = ""
     var detail = ""
     var selector: Int?
     var pwm0: Int?
@@ -152,4 +154,13 @@ struct Reading: Codable, Equatable {
     var timestamp = Date()
     var event = ""
     var request: Int = 0
+
+    // Settling reads can confirm the same value multiple times. Do not
+    // invalidate the view hierarchy or rebuild the menu icon for those.
+    func hasSameOutput(as other: Reading) -> Bool {
+        state == other.state && reason == other.reason && firmware == other.firmware
+            && port == other.port && diagnostic == other.diagnostic && detail == other.detail
+            && selector == other.selector && pwm0 == other.pwm0 && pwm3 == other.pwm3
+            && lidClosed == other.lidClosed
+    }
 }

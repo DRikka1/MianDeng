@@ -14,7 +14,7 @@ import SwiftUI
     }
 }
 
-@MainActor final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+@MainActor final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private var item: NSStatusItem?
     private var window: NSWindow?
     private var content: NSHostingView<ControlPanel>?
@@ -26,7 +26,14 @@ import SwiftUI
         NSApp.setActivationPolicy(.accessory)
         #if MD_PREVIEW
             if model.preview {
-                renderTest()
+                if CommandLine.arguments.contains("--test-transitions") {
+                    testTransitions(model)
+                } else if CommandLine.arguments.contains("--preview-ui") {
+                    model.quit = { NSApp.terminate(nil) }
+                    present()
+                } else {
+                    renderTest(model)
+                }
                 return
             }
         #endif
@@ -51,11 +58,8 @@ import SwiftUI
         }
     }
     func refreshIcon() {
-        let symbol =
-            NSImage(systemSymbolName: model.icon, accessibilityDescription: "眠灯")
-            ?? NSImage(systemSymbolName: "moon.fill", accessibilityDescription: "眠灯")
-        symbol?.isTemplate = true
-        item?.button?.image = symbol
+        let symbol = MenuMark.image(model.mark)
+        if item?.button?.image !== symbol { item?.button?.image = symbol }
         item?.button?.toolTip = "眠灯 · " + model.status
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -92,20 +96,23 @@ import SwiftUI
     @objc func present() {
         if window == nil {
             let panel = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 460, height: 510),
+                contentRect: NSRect(x: 0, y: 0, width: ControlPanel.width, height: 510),
                 styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
             panel.title = "眠灯"
             panel.isReleasedWhenClosed = false
             panel.titlebarAppearsTransparent = true
             panel.isMovableByWindowBackground = true
-            panel.backgroundColor = NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    ? NSColor(white: 0.115, alpha: 1)
-                    : NSColor(srgbRed: 0.955, green: 0.958, blue: 0.975, alpha: 1)
-            }
+            panel.backgroundColor = NSColor(Ink.background)
+            panel.delegate = self
             let view = NSHostingView(rootView: ControlPanel(model: model))
+            // The host reports ideal height, but only our window animator is
+            // allowed to resize the panel. Keep the top edge pinned throughout.
+            let container = NSView(frame: panel.contentLayoutRect)
             view.sizingOptions = [.intrinsicContentSize]
-            panel.contentView = view
+            view.frame = container.bounds
+            view.autoresizingMask = [.width, .height]
+            container.addSubview(view)
+            panel.contentView = container
             window = panel
             content = view
             resize(animated: false)
@@ -115,6 +122,14 @@ import SwiftUI
                 .sink { [weak self] in self?.resize(animated: true) }
         }
         if let window, window.isMiniaturized { window.deminiaturize(nil) }
+        #if MD_PREVIEW
+            if CommandLine.arguments.contains("--test-transitions") {
+                window?.alphaValue = 0
+                window?.ignoresMouseEvents = true
+                window?.orderBack(nil)
+                return
+            }
+        #endif
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         model.refreshLogin()
@@ -125,12 +140,25 @@ import SwiftUI
         let fit = ceil(view.fittingSize.height)
         guard fit > 150, abs(oldHeight - fit) > 0.5 else { return }
         oldHeight = fit
-        var frame = panel.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 460, height: fit))
+        var frame = panel.frameRect(forContentRect: NSRect(x: 0, y: 0, width: ControlPanel.width, height: fit))
         frame.origin = NSPoint(x: panel.frame.minX, y: panel.frame.maxY - frame.height)
         if let usable = panel.screen?.visibleFrame, frame.minY < usable.minY { frame.origin.y = usable.minY }
-        panel.setFrame(
-            frame, display: true,
-            animate: animated && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        if animated && panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                panel.animator().setFrame(frame, display: true)
+            }
+        } else {
+            panel.setFrame(frame, display: true)
+        }
+    }
+    func windowWillClose(_ notification: Notification) {
+        guard let closing = notification.object as? NSWindow, closing === window else { return }
+        cancellable = nil
+        content = nil
+        window = nil
+        oldHeight = 0
     }
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         present()
@@ -160,34 +188,7 @@ import SwiftUI
     }
 
     #if MD_PREVIEW
-        // Offscreen review uses a mock model, with no helper connection or device writes.
-        private func renderTest() {
-            let dark = CommandLine.arguments.contains("--night")
-            let destination = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-                .appendingPathComponent(dark ? "panel-night.png" : "panel.png")
-            let panel = NSWindow(
-                contentRect: NSRect(x: -1800, y: 50, width: 460, height: 610), styleMask: [.borderless],
-                backing: .buffered, defer: false)
-            panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            let view = NSHostingView(rootView: ControlPanel(model: model))
-            panel.contentView = view
-            self.content = view
-            self.window = panel
-            let fit = view.fittingSize
-            panel.setContentSize(fit)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                view.layoutSubtreeIfNeeded()
-                let bounds = view.bounds
-                guard let bitmap = view.bitmapImageRepForCachingDisplay(in: bounds) else { exit(2) }
-                view.cacheDisplay(in: bounds, to: bitmap)
-                guard let png = bitmap.representation(using: .png, properties: [:]) else { exit(3) }
-                do { try png.write(to: destination) } catch {
-                    print(error)
-                    exit(4)
-                }
-                print(destination.path, fit)
-                exit(0)
-            }
-        }
+        var reviewPanel: NSWindow? { window }
+        var reviewHost: NSHostingView<ControlPanel>? { content }
     #endif
 }

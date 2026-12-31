@@ -1,6 +1,7 @@
 #pragma once
 #include "Device.h"
 
+void md_test_port_error(int status);
 void md_test_lid(int closed);
 void md_test_power(int present, int brightness);
 void md_test_failed(int failures);

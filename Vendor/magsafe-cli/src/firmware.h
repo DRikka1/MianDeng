@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Matt Popovich
+// MianDeng adaptation: use the validated port and report its layout to the caller.
 
 #ifndef MAGSAFE_FIRMWARE_H
 #define MAGSAFE_FIRMWARE_H
@@ -34,7 +35,7 @@ typedef struct {
 } FwLedState;
 
 /* Open the cable connection and read its version. */
-int fw_open(FwClient *client, char *error, size_t size);
+int fw_open(FwClient *client, MDPortInfo *port, char *error, size_t size);
 void fw_close(FwClient *client);
 void fw_format_version(uint32_t version_word, char *text, size_t size);
 

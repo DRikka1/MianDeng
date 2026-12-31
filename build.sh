@@ -21,14 +21,13 @@ APP="$STAGE/眠灯.app"
 MAC="$APP/Contents/MacOS"
 RES="$APP/Contents/Resources"
 mkdir -p "$MAC" "$RES"
-if [ ! -f "$OBJ/MianDeng.icns" ] || [ Tools/Art.swift -nt "$OBJ/MianDeng.icns" ]; then
-  swiftc -swift-version 5 -module-cache-path .build/module-cache Tools/Art.swift -o "$OBJ/art"
-  "$OBJ/art" "$OBJ"
-  iconutil -c icns "$OBJ/MianDeng.iconset" -o "$OBJ/MianDeng.icns"
-fi
-cp "$OBJ"/Sky*.png "$OBJ/MianDeng.icns" "$RES"
+# Rebuild assets and helper with the selected SDK, including after switching Xcodes.
+swiftc -swift-version 5 -module-cache-path .build/module-cache Tools/Art.swift App/Emblem.swift -o "$OBJ/art"
+"$OBJ/art" "$OBJ"
+iconutil -c icns "$OBJ/MianDeng.iconset" -o "$OBJ/MianDeng.icns"
+cp "$OBJ/MianDeng.icns" "$RES"
 cat LICENSE > "$RES/LICENSE.txt"
-printf '\n\nmagsafe-cli v0.12.0\nhttps://github.com/mpopv/magsafe-cli\n\n' >> "$RES/LICENSE.txt"
+printf '\n\nmagsafe-cli v0.12.0 (adapted for MianDeng)\nhttps://github.com/mpopv/magsafe-cli\n\n' >> "$RES/LICENSE.txt"
 cat Vendor/magsafe-cli/LICENSE >> "$RES/LICENSE.txt"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 FLAGS=(-file-prefix-map "$PWD=.")
@@ -44,9 +43,7 @@ else
   if [[ "$IDENTITY" = "Developer ID Application"* ]]; then TIMESTAMP="--timestamp"; fi
 fi
 plutil -lint "$APP/Contents/Info.plist"
-if [ ! -f "$OBJ/MianDengHelper" ] || [ -n "$(find Shared Helper Vendor/magsafe-cli/src Tools/BuildHelper.sh -type f -newer "$OBJ/MianDengHelper" -print -quit)" ]; then
-  bash Tools/BuildHelper.sh
-fi
+bash Tools/BuildHelper.sh
 cp "$OBJ/MianDengHelper" "$MAC/"
 codesign -fs "$IDENTITY" --options runtime --identifier org.miandeng.MianDeng.LightService "$TIMESTAMP" "$MAC/MianDengHelper"
 printf "%s\n" "$PWD"/Shared/*.swift "$PWD"/App/*.swift > "$META/sources"

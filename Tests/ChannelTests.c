@@ -7,16 +7,27 @@ static int available = 1, mismatch = 0, writes = 0, failSecond = 0;
 static uint32_t color = 2;
 static FwColor channels[2];
 static unsigned levels[2];
-bool hpm_connected(void) { return available; }
-int fw_open(FwClient *c, char *err, size_t capacity) {
+const char *md_port_name(MDPortLayout layout) {
+    (void)layout;
+    return "AppleTCControllerType11";
+}
+int fw_open(FwClient *c, MDPortInfo *info, char *err, size_t capacity) {
+    if (!available) {
+        info->status = PORT_UNPLUGGED;
+        return -1;
+    }
     (void)err;
     (void)capacity;
     c->version_length = 4;
     c->version_word = mismatch ? 0x03010000 : FW_SUPPORTED_VERSION;
     return 0;
 }
-void fw_close(FwClient *c) { (void)c; }
-void fw_format_version(uint32_t word, char *s, size_t n) { snprintf(s, n, "%x", word); }
+void fw_close(FwClient *c) {
+    (void)c;
+}
+void fw_format_version(uint32_t word, char *s, size_t n) {
+    snprintf(s, n, "%x", word);
+}
 int fw_read_led(FwClient *c, FwLedState *s, char *err, size_t cap) {
     (void)c;
     (void)err;
@@ -44,8 +55,8 @@ int main(void) {
     mismatch = 0;
     MDResponse reply = md_command(MD_READ);
     assert(reply.pwm0 == 6726 && reply.pwm3 == 7495 && writes == 0);
-    assert(md_command(MD_DARK).wrote == 2 && channels[0] == FW_AMBER && channels[1] == FW_GREEN && !levels[0] &&
-           !levels[1]);
+    assert(md_command(MD_DARK).wrote == 2 && channels[0] == FW_AMBER && channels[1] == FW_GREEN &&
+           !levels[0] && !levels[1]);
     color = 1;
     writes = 0;
     assert(md_command(MD_NORMAL).wrote == 2 && channels[0] == FW_GREEN && channels[1] == FW_AMBER &&

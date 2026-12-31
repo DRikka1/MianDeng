@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Matt Popovich
+// MianDeng adaptation: use the validated port and report its layout to the caller.
 
 #ifndef MAGSAFE_HPM_H
 #define MAGSAFE_HPM_H
 
+#include "MagSafePort.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -13,10 +15,7 @@
  * uses are accepted, with 4 to 24 bytes in multiples of 4. */
 typedef struct HpmClient HpmClient;
 
-/* Whether a cable is connected to the MagSafe port. Reads the registry only. */
-bool hpm_connected(void);
-
-int hpm_open(HpmClient **client, char *error, size_t size);
+int hpm_open(HpmClient **client, MDPortInfo *port, char *error, size_t size);
 void hpm_close(HpmClient *client);
 int hpm_read(HpmClient *client, uint16_t offset, void *output, size_t capacity, size_t *received,
              char *error, size_t size);

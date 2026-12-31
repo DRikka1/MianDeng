@@ -1,0 +1,6 @@
+d294cff6bc29d0296c6ff1c0738a812779fb49ee  LICENSE
+73027451d6d0e5d7647c8ca1e9553ee97f437729  src/error.h
+75407690e88c9b764512ccc8e5be7a6eeb841db0  src/hpm.h
+a5b54b6d9ef0a51fdf588b533631b1e6f5aa6b75  src/hpm.c
+5cf64e4c1d0750d27395ab5f472fc971a51ace12  src/firmware.h
+3c5c3f2885872656be17c2a56f46d5fb2a0ed8d6  src/firmware.c

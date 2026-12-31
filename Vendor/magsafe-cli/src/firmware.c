@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Matt Popovich
+// MianDeng adaptation: use the validated port and report its layout to the caller.
 
 #include "firmware.h"
 #include "error.h"
@@ -58,9 +59,9 @@ static int diagnostic(FwClient *client, uint32_t command, uint32_t argument, uin
   return read_exact(client, DIAGNOSTIC_OFFSET, result, 4, error, size);
 }
 
-int fw_open(FwClient *client, char *error, size_t size) {
+int fw_open(FwClient *client, MDPortInfo *port, char *error, size_t size) {
   *client = (FwClient){0};
-  if (hpm_open(&client->hpm, error, size)) return -1;
+  if (hpm_open(&client->hpm, port, error, size)) return -1;
   uint8_t version[24];
   size_t received = 0;
   if (hpm_read(client->hpm, VERSION_OFFSET, version, sizeof(version), &received, error, size)) {

@@ -2,7 +2,7 @@
 # Check the actual image, including Finder metadata introduced by the packager.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image="${1:-dist/MianDeng-1.0.0-beta.1-arm64.dmg}"
+image="${1:-dist/MianDeng-1.0.0-beta.2-arm64.dmg}"
 hdiutil verify "$image"
 mkdir -p .build
 volume="$(mktemp -d "$PWD/.build/verify-image.XXXXXXXX")"

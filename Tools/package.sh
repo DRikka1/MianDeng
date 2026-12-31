@@ -19,7 +19,7 @@ if LC_ALL=C grep -aRFl -e '/Users/' -e 'BEGIN PRIVATE KEY' -e 'Apple Development
   exit 1
 fi
 test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = miandeng
-name="MianDeng-1.0.0-beta.1-arm64.dmg"
+name="MianDeng-1.0.0-beta.2-arm64.dmg"
 temp="$(mktemp -d "$PWD/.build/package.XXXXXXXX")"
 "$PYTHON" -m dmgbuild -s Tools/DiskImage.py "眠灯" "$temp/$name"
 bash Tools/verify-dmg.sh "$temp/$name"

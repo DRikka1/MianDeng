@@ -5,6 +5,16 @@ import ServiceManagement
 
 @MainActor final class LampModel: ObservableObject {
     static let shared = LampModel()
+    @Published var language: InterfaceLanguage {
+        didSet {
+            guard language != oldValue else { return }
+            if !preview { language.save() }
+            strings = AppStrings(language)
+            if copiedDiagnostics { copiedDiagnostics = false }
+            changedSignal?()
+        }
+    }
+    private(set) var strings: AppStrings
     @Published var rules: Rules {
         didSet {
             guard rules != oldValue else { return }
@@ -22,7 +32,7 @@ import ServiceManagement
     @Published private(set) var loginPending = false
     @Published private(set) var busy = false
     @Published private(set) var syncing = false
-    @Published var message: String?
+    @Published var message: ClientFailure?
     @Published var guidance = false
     @Published var showingAbout = false
     @Published var copiedDiagnostics = false
@@ -58,6 +68,13 @@ import ServiceManagement
             preview = false
         #endif
         let defaults = UserDefaults.standard
+        #if MD_PREVIEW
+            let initial: InterfaceLanguage = CommandLine.arguments.contains("--english") ? .english : .chinese
+        #else
+            let initial = InterfaceLanguage.load(from: defaults)
+        #endif
+        language = initial
+        strings = AppStrings(initial)
         if !preview, let raw = defaults.data(forKey: "rules.v1"),
             let v = try? JSONDecoder().decode(Rules.self, from: raw), v.window.valid
         {
@@ -81,6 +98,18 @@ import ServiceManagement
                 r.window.enabled = !args.contains("--compact")
                 rules = r
                 previewState()
+                #if MD_SHORTCUT_FOCUS
+                    relay = args.contains("--paired") ? FocusRelay() : nil
+                #endif
+                if args.contains("--details") {
+                    lastFocusChange = Date()
+                    recent = [
+                        Reading(state: .dimmed, reason: .both, event: "schedule"),
+                        Reading(state: .normal, reason: .ordinary, event: "openCheck"),
+                        Reading(state: .dimmed, reason: .syncOnOpen, event: "open"),
+                        Reading(state: .dimmed, reason: .beforeSleep, lidClosed: true, event: "lid"),
+                    ]
+                }
             }
         #endif
     }
@@ -120,69 +149,58 @@ import ServiceManagement
                 firmware: "3.2.0",
                 port: legacy ? "AppleTCControllerType11" : "AppleHPMInterfaceType11",
                 selector: args.contains("--amber") ? 1 : 2, pwm0: lit ? 6726 : 0, pwm3: lit ? 7495 : 0,
-                event: "预览")
+                event: "preview")
             if args.contains("--absent") {
                 reading = Reading(state: .absent, port: "AppleTCControllerType11")
             } else if args.contains("--port-error") {
                 reading = Reading(
                     state: .portIssue, port: "AppleTCControllerType11",
-                    diagnostic: "P03", detail: "检测到 MagSafe 端口，控制器结构暂不支持。")
+                    diagnostic: "P03")
             }
         }
     #endif
     var status: String {
-        if busy { return "等待系统授权" }
+        let t = strings
+        if busy { return t("status.busy") }
         switch auth {
-        case .needed: return "启用指示灯控制"
-        case .upgrading: return "更新控灯组件"
-        case .disconnected: return "控灯组件未连接"
-        case .waiting, .busy: return "正在连接"
+        case .needed: return t("status.needed")
+        case .upgrading: return t("status.upgrading")
+        case .disconnected: return t("status.disconnected")
+        case .waiting, .busy: return t("status.waiting")
         default: break
         }
-        switch reading.state {
-        case .absent: return "等待接入 MagSafe"
-        case .portIssue: return "端口识别异常"
-        case .unsupported: return reading.diagnostic == "F02" ? "固件信息异常" : "固件暂不支持"
-        case .failed: return "暂时无法调光"
-        case .reading: return "正在读取指示灯"
-        case .dimmed: return "指示灯已熄灭"
-        case .normal: return reading.selector == 0 ? "系统控制中" : "指示灯已亮起"
-        }
+        if reading.state == .unsupported && reading.diagnostic == "F02" { return t("status.malformed") }
+        if reading.state == .normal && reading.selector == 0 { return t("status.managed") }
+        return t("status." + reading.state.rawValue)
     }
     var summary: String {
-        if busy { return "请在系统窗口确认" }
+        let t = strings
+        if busy { return t("summary.busy") }
         switch auth {
-        case .needed: return "首次使用需管理员授权"
-        case .upgrading: return "重新授权以应用当前版本"
-        case .disconnected: return "请检查后台权限或重新连接"
-        case .waiting, .busy: return "正在读取线缆状态"
+        case .needed: return t("summary.needed")
+        case .upgrading: return t("summary.upgrading")
+        case .disconnected: return t("summary.disconnected")
+        case .waiting, .busy: return t("summary.waiting")
         default: break
         }
         switch reading.state {
-        case .absent: return "连接后自动应用当前规则"
-        case .portIssue: return "点开状态与设置，查看诊断信息"
-        case .unsupported: return reading.diagnostic == "F02" ? "请重新连接线缆后刷新" : "需要线缆固件 3.2.0"
-        case .failed: return reading.diagnostic.hasPrefix("H") ? "系统未能打开控灯接口" : "请刷新状态，或重新连接线缆"
-        default: return syncing ? "正在更新亮度…" : reading.reason.label
+        case .absent: return t("summary.absent")
+        case .portIssue: return t("summary.portIssue")
+        case .unsupported: return t(reading.diagnostic == "F02" ? "summary.malformed" : "summary.unsupported")
+        case .failed: return t(reading.diagnostic.hasPrefix("H") ? "summary.interface" : "summary.failed")
+        default: return syncing ? t("summary.syncing") : t.reason(reading.reason)
         }
     }
-    var nextText: String {
-        let w = rules.window
-        if !w.enabled { return "可按星期重复，支持跨午夜" }
-        if !w.usable { return "开始和结束时间相同，定时已暂停" }
-        let detail = w.crossesMidnight ? "次日 " : ""
-        let days =
-            w.days == 127 ? "每天" : w.days == 31 ? "工作日" : w.days == 96 ? "周末" : "每周 \(w.days.nonzeroBitCount) 天"
-        return "\(days)  \(NightWindow.time(w.start)) – \(detail)\(NightWindow.time(w.end))"
-    }
+    var nextText: String { strings.schedule(rules.window) }
     var focusLabel: String {
-        if !canAutomateFocus { return "快捷指令自动化需要 macOS 26 或更高版本" }
-        if !rules.followSleep { return "睡眠专注开启时熄灯" }
-        if focusActive { return "已收到睡眠专注信号" }
+        if !canAutomateFocus { return strings("focus.legacy") }
+        if !rules.followSleep { return strings("focus.off") }
+        if focusActive { return strings("focus.on") }
+        if filterSeen { return strings("focus.wait") }
         #if MD_SHORTCUT_FOCUS
-            return filterSeen ? "等待睡眠专注开启" : "使用 Mac 快捷指令联动"
+            return strings("focus.shortcuts")
         #else
-            return filterSeen ? "等待睡眠专注开启" : "首次使用请添加专注模式过滤条件"
+            return strings("focus.native")
         #endif
     }
     func start() {
@@ -234,6 +252,17 @@ import ServiceManagement
         if pendingStartup {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.finishStartup() }
         }
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.objectWillChange.send()
+                    self.strings = AppStrings(self.language)
+                    self.changedSignal?()
+                }
+            })
         let center = NSWorkspace.shared.notificationCenter
         for name in [
             NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification,
@@ -396,7 +425,7 @@ import ServiceManagement
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             message = nil
-        } catch { message = "无法更改登录项。" + error.localizedDescription }
+        } catch { message = ClientFailure("login", (error as NSError).code) }
         refreshLogin()
         if loginPending { SMAppService.openSystemSettingsLoginItems() }
     }
@@ -406,7 +435,7 @@ import ServiceManagement
             let app = Bundle.main.bundleURL
             let readOnly = (try? app.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
             if readOnly || app.path.contains("/AppTranslocation/") {
-                message = "请先将眠灯拖到“应用程序”，退出后从那里打开，再启用指示灯控制。"
+                message = ClientFailure("location")
                 return
             }
         }
@@ -417,7 +446,7 @@ import ServiceManagement
             guard let self else { return }
             Task { @MainActor in
                 do {
-                    try await self.client.authorize(removing: removing)
+                    try await self.client.authorize(removing: removing, strings: self.strings)
                     if removing && self.startAtLogin { try? await SMAppService.mainApp.unregister() }
                     self.busy = false
                     self.refreshLogin()
@@ -426,7 +455,7 @@ import ServiceManagement
                 } catch {
                     self.busy = false
                     self.connect()
-                    self.message = error.localizedDescription
+                    self.message = (error as? ClientFailure) ?? ClientFailure("install")
                 }
             }
         }
@@ -449,10 +478,10 @@ import ServiceManagement
     }
     func removePrompt() {
         let alert = NSAlert()
-        alert.messageText = "移除眠灯的控灯组件？"
-        alert.informativeText = "将恢复指示灯正常亮度，移除后台组件并关闭登录时启动。你的时段设置会保留。"
-        alert.addButton(withTitle: "移除")
-        alert.addButton(withTitle: "取消")
+        alert.messageText = strings("about.removeTitle")
+        alert.informativeText = strings("about.removeBody")
+        alert.addButton(withTitle: strings("about.removeConfirm"))
+        alert.addButton(withTitle: strings("cancel"))
         if alert.runModal() == .alertFirstButtonReturn { authorize(removing: true) }
     }
 }

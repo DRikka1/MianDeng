@@ -1,67 +1,71 @@
-<img src="Docs/Icon.png" width="84" alt="">
+<p align="center">
+  <img src="Docs/Icon.png" width="88" alt="">
+</p>
 
-# 眠灯 · MianDeng
+# MianDeng
 
-睡前合上 MacBook，MagSafe 3 的充电指示灯就会熄灭。开盖后，眠灯会根据睡眠专注模式和自定时段决定何时恢复灯光。**无需让 Mac 保持唤醒。**
+Turn off the MagSafe 3 charging light at bedtime. MianDeng lives in your Mac’s menu bar and lets you use the lid, Sleep Focus, or a weekly schedule. Your Mac can sleep normally.
 
-**[下载眠灯 1.0 Beta 2 · Apple 芯片版 DMG](https://github.com/DRikka1/MianDeng/releases/download/v1.0.0-beta.2/MianDeng-1.0.0-beta.2-arm64.dmg)**　·　[版本说明与校验文件](https://github.com/DRikka1/MianDeng/releases/tag/v1.0.0-beta.2)　·　[English](README.en.md)
+**[Download 1.0 Beta 3 for Apple silicon](https://github.com/DRikka1/MianDeng/releases/download/v1.0.0-beta.3/MianDeng-1.0.0-beta.3-arm64.dmg)** · [Release notes and SHA-256](https://github.com/DRikka1/MianDeng/releases/tag/v1.0.0-beta.3) · [Report an issue](https://github.com/DRikka1/MianDeng/issues)
 
-适用于带 MagSafe 3 接口的 Apple 芯片 MacBook。手动控制、合盖熄灯和每周定时支持 macOS 14 Sonoma 及以上版本。公开版的睡眠专注联动需要 macOS 26 及以上版本。线缆固件须为 **3.2.0**，接入后可在主面板查看。
-
-**Beta 2** 新增对 M1 Pro 等机型所用端口的识别，更新了图标、菜单栏和主窗口。模拟测试已覆盖两种端口、熄灯、恢复和重新插线。M1 Pro 搭配 Sonoma 的实际调光效果还需实机确认。[查看测试范围](Docs/Verification.md)
+Requires an Apple silicon MacBook with MagSafe 3, macOS 14 or later, and **cable firmware 3.2.0**. The app checks the cable before changing its brightness. In the public beta, Sleep Focus uses Shortcuts on macOS 26 or later. Lid control, scheduling and manual modes work independently.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="Docs/Dark.png">
-    <img src="Docs/Light.png" width="400" alt="眠灯主窗口预览，显示专注模式、合盖熄灯和每周定时选项">
+    <img src="Docs/Light.png" width="392" alt="The English control panel with Sleep Focus on and a nightly schedule from 23:00 to 07:00">
   </picture>
+  <br>
+  <sub>English interface with simulated cable readings</sub>
 </p>
 
-<p align="center"><sub>主窗口预览 · 使用模拟线缆数据，随页面切换浅色和深色。</sub></p>
+## Choose your language
 
-## 安装与更新
+Click the **globe** at the bottom of the window, even before setup. Choose **English**, **Simplified Chinese**, or **System Default**. You can also use the menu bar icon → **Language**. MianDeng remembers your choice and updates immediately. Your Mac’s system language and lighting rules stay unchanged.
 
-**从旧版升级**　先退出旧版眠灯，替换「应用程序」中的 App，再打开并点「授权并启用」更新控灯组件。旧版规则会保留。
+## Install or update
 
-1. 打开下载的 DMG，将「眠灯」拖到右侧的「应用程序」文件夹。推出磁盘映像，再从「应用程序」打开眠灯。使用安装包无需编译或安装 Xcode。
-2. 本公开测试版采用临时签名，尚未经过 Apple 公证。若系统提示无法验证开发者，请先核对来源与[校验值](https://github.com/DRikka1/MianDeng/releases/tag/v1.0.0-beta.2)。确认信任此版本后，可按 [Apple 的说明](https://support.apple.com/zh-cn/102445) 在「系统设置 → 隐私与安全性」中批准本次打开。若系统提示文件已损坏或包含恶意软件，请停止安装。
-3. 在眠灯中点「授权并启用」，在 macOS 的授权窗口确认安装本机控灯组件。该组件需要管理员权限才能访问 MagSafe 线缆。接入支持的线缆后，主面板会显示固件版本和灯光状态。
-4. 保持「自动」和「合盖熄灯」开启，就可以合盖熄灯。关闭窗口后，眠灯仍会留在菜单栏。点月亮图标可重新打开设置。默认手动启动，也可打开「登录时启动」。
+1. If you have an earlier beta, quit it first. Open the downloaded disk image, drag the moon icon to **Applications**, and replace the existing app if prompted. Eject the disk image and open MianDeng from Applications.
+2. This beta is ad hoc signed and has not been notarized by Apple. If macOS cannot verify the developer, check the [release and checksum](https://github.com/DRikka1/MianDeng/releases/tag/v1.0.0-beta.3). If you trust the download, follow [Apple’s instructions for opening an app](https://support.apple.com/en-us/102445). Stop if macOS reports malware or damage.
+3. Click **Authorize & Enable** and approve the local helper in the macOS dialog. The helper needs administrator access to talk to the cable. Updates require fresh approval because the helper verifies the exact app build. Your rules carry over.
+4. Leave **Auto** selected. Close the window to keep MianDeng running in the menu bar. Click the moon to reopen it. **Open at login** is optional and off by default.
 
-## 睡前怎么用
+## At bedtime
 
-| 你的习惯 | 建议设置 |
+| What you want | What to choose |
 | --- | --- |
-| 先合盖，之后在 iPhone 上开启睡眠 | 保留「合盖熄灯」。合盖时立即调暗到零，白天合盖或接外接屏时同样生效。 |
-| 只在固定时间熄灯 | 打开「定时熄灯」，设置开始和结束时间及星期，关闭另外两条规则。 |
-| 跟随手机上的睡眠专注 | 按下方说明连接快捷指令。若不想白天合盖也熄灯，可关闭「合盖熄灯」。 |
-| 临时想让灯一直灭，或一直正常显示 | 切换到「保持熄灭」或「正常显示」。切回「自动」后恢复规则。 |
+| Close the lid before turning on Sleep Focus on your phone | Leave **Turn off when lid closes** on. It applies whenever you close the lid, including during the day or when using an external display. |
+| Turn the light off at fixed hours | Enable **Schedule**, select days and set both times. Disable the other two rules for schedule-only use. |
+| Follow Sleep Focus on your iPhone | Enable **Follow Sleep Focus** and [connect Shortcuts](#connect-shortcuts). |
+| Override the rules | Choose **Keep Off** or **Normal**. Choose **Auto** to resume automatic control. |
 
-**定时可跨午夜。** 默认未启用，预设每天 23:00 至次日 07:00。只选周五时，时段会覆盖周六凌晨。起止时间相同会暂停定时。睡眠专注与定时重叠时，等两者都结束再恢复。
+A schedule belongs to the day it starts. For example, Friday from 23:00 to 07:00 runs into Saturday morning. Equal start and end times pause the schedule. When Sleep Focus and a schedule overlap, the light stays off until both have ended.
 
-**休眠期间由线缆保持亮度。** 眠灯在合盖时将绿灯、橙灯的临时亮度都设为零。启用睡眠专注联动后，若开盖时还在等待手机状态，会保留约 6 秒的同步时间。Mac 深度休眠期间，专注变化和定时触发可能延后到系统下一次运行。眠灯不会主动唤醒电脑。断开电源再接入可能使线缆亮度重置。
+**If you close the lid first**, MianDeng sets both LED channels to zero before the Mac goes to sleep. The powered cable retains that setting. Changes that occur during sleep may take effect when macOS next lets the app run. MianDeng never schedules a wake. After you open the lid, it can wait up to six seconds for Sleep Focus to sync.
 
-## 让公开测试版跟随 iPhone 的睡眠专注
+## Connect Shortcuts
 
-此功能使用 macOS 26 或更高版本的[快捷指令自动化](https://support.apple.com/zh-cn/125148)。合盖、手动控制与定时均可独立使用。
+The [Mac automations](https://support.apple.com/guide/shortcuts-mac/apdfbdbd7123/mac) used by the public beta require [macOS 26 or later](https://support.apple.com/en-us/125148). Skip this section if you only want lid control or scheduling.
 
-1. 在使用同一 Apple 账户的 Mac 和 iPhone 上开启[专注模式的设备间共享](https://support.apple.com/zh-cn/guide/mac-help/mchl74e8c77b/mac)。
-2. 打开眠灯，在「跟随睡眠专注」旁点「设置」。点「复制开启链接」。
-3. 在 **Mac** 的「快捷指令」里添加自动化，触发条件选「睡眠」专注模式开启，操作选「打开 URL」，粘贴刚复制的链接。选择立即运行。
-4. 回到眠灯点「复制关闭链接」。再添加一个「睡眠」专注模式关闭时运行的自动化，用「打开 URL」打开关闭链接。
-5. 先保持开盖，在 iPhone 上开关一次睡眠专注。可在眠灯的 ⓘ 中查看最近状态。若同时配置了定时，测试恢复时请避开已命中的时段。
+1. Sign in to the same Apple Account on both devices. Enable [Share Across Devices](https://support.apple.com/guide/mac-help/mchl74e8c77b/mac) in Focus settings on your iPhone and Mac.
+2. In MianDeng, click **Set Up** beside **Follow Sleep Focus**, then **Copy On Link**.
+3. In **Shortcuts on the Mac**, create an automation for Sleep Focus turning **on**. Add **Open URLs**, paste the link and choose **Run Immediately**.
+4. Use **Copy Off Link** in MianDeng and repeat for Sleep Focus turning **off**, using the second link.
+5. With the lid open and outside any scheduled hours, toggle Sleep Focus on your iPhone. Check **Status & Settings** using the information button in MianDeng.
 
-两个链接都在本机生成，请勿公开分享。点「重置链接」可让原来的链接失效。若漏发关闭信号，来自快捷指令的这次熄灯状态最长保留 18 小时。切换至「正常显示」可立即手动恢复。
+Keep both links private. **Reset Links** invalidates the pair, so update both automations afterward. A Shortcuts session expires after 18 hours if the off signal never arrives.
 
-## 排查与移除
+## Troubleshooting and removal
 
-- **要恢复原来的指示灯**　选择「正常显示」。如果程序无法运行，断开线缆两端让其完全失电，再重新连接。
-- **灯光没有随手机切换**　确认 Mac 同步了「睡眠」专注，两个快捷指令分别绑定了对应的链接。重置链接后需要更新两个快捷指令。
-- **接上线缆却没有识别**　点右下角的刷新按钮，再点 ⓘ →「复制诊断信息」，将结果附到[问题反馈](https://github.com/DRikka1/MianDeng/issues)。信息包括机型代号、系统和应用版本、端口、线缆固件、状态与诊断代码。无需提供序列号、配对链接或完整系统日志。
-- **移除**　点 ⓘ →「管理组件 → 移除组件」，按系统提示确认。移除自己创建的关联快捷指令或过滤条件，退出并移走 App。仅删除 App 会留下按需启动的控灯组件。
+- **The light is still on.** Click Refresh. Open **Status & Settings** → **Copy Diagnostics** and check the [diagnostic codes](Docs/Verification.md#diagnostic-codes). Include the report and your steps in an [issue](https://github.com/DRikka1/MianDeng/issues). Keep serial numbers, pairing links and system logs private.
+- **Sleep Focus does not sync.** Check that your Mac receives the Focus change and that each automation opens the correct link.
+- **Restore normal brightness.** Choose **Normal**. If the app is unavailable, disconnect both ends of the cable to remove power, then reconnect.
+- **Uninstall.** Choose **Normal**, then **Status & Settings** → **Manage Helper** → **Remove**. Approve removal, delete any associated automations or Focus filter, quit MianDeng and move it to the Trash. Deleting the app alone leaves the helper installed.
 
-[实现与权限](Docs/Hardware.md) · [实机验收](Docs/Verification.md) · [构建说明](Docs/Build.md) · [反馈问题](https://github.com/DRikka1/MianDeng/issues)
+The app recognizes two MagSafe controller layouts. The M1 Pro layout has passed simulated tests. Physical dimming on an M1 Pro running macOS Sonoma still needs confirmation.
 
-## 许可与致谢
+[Hardware, sleep and privacy](Docs/Hardware.md) · [Testing and diagnostics](Docs/Verification.md) · [Build from source, including native Focus](Docs/Build.md)
 
-本项目使用 [MIT 许可](LICENSE)。线缆通信使用 [Matt Popovich 的 magsafe-cli](https://github.com/mpopv/magsafe-cli) v0.12.0 中的部分代码，保留[上游许可](Vendor/magsafe-cli/LICENSE)和[适配说明](Vendor/magsafe-cli/README.md)。该接口为 Apple 私有接口，设备和固件的兼容性可能随版本变化。
+## License and credits
+
+MianDeng uses the [MIT license](LICENSE). The cable interface adapts [magsafe-cli v0.12.0](https://github.com/mpopv/magsafe-cli/tree/v0.12.0) by Matt Popovich under its [original MIT license](Vendor/magsafe-cli/LICENSE). The [adapted code](Vendor/magsafe-cli/README.md) uses private Apple interfaces, so support can vary with hardware and firmware.

@@ -13,7 +13,18 @@
                 styleMask: [.borderless],
                 backing: .buffered, defer: false)
             panel.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            let view = NSHostingView(rootView: ControlPanel(model: model))
+            let root = ControlPanel(model: model)
+            let screen: AnyView
+            if CommandLine.arguments.contains("--guide") {
+                screen = AnyView(root.guide)
+            } else if CommandLine.arguments.contains("--details") {
+                screen = AnyView(root.details)
+            } else {
+                screen = AnyView(root)
+            }
+            let view = NSHostingView(
+                rootView: screen.environment(\.locale, model.strings.locale).background(
+                    Color(nsColor: .windowBackgroundColor)))
             panel.contentView = view
             let fit = view.fittingSize
             panel.setContentSize(fit)
@@ -50,6 +61,28 @@
                 let top = reviewPanel!.frame.maxY
                 let closed = check("compact")
                 precondition((350...550).contains(closed))
+                let original = model.rules
+                let reading = model.reading
+                let initialStatus = model.status
+                let initialTitle = reviewPanel!.title
+                let menu = NSMenu()
+                menuNeedsUpdate(menu)
+                let submenu = menu.items.compactMap { $0.submenu }.first!
+                precondition(submenu.items.count == 3 && submenu.items[1].state == .on)
+                languageSelected(submenu.items[2])
+                await delay(420)
+                precondition(reviewPanel!.title == "MianDeng" && model.status == "Indicator off")
+                precondition(model.rules == original && model.reading == reading && model.focusActive)
+                menuNeedsUpdate(menu)
+                let englishMenu = menu.items.compactMap { $0.submenu }.first!
+                precondition(englishMenu.title == "Language" && englishMenu.items[2].state == .on)
+                precondition(menu.items.contains { $0.title == "Open MianDeng…" })
+                _ = check("English")
+                model.language = .chinese
+                await delay(420)
+                precondition(reviewPanel!.title == initialTitle && model.status == initialStatus)
+                precondition(check("Chinese") == closed && model.rules == original && model.reading == reading)
+                print("PASS menu language switch, title, focus and rule preservation")
                 model.rules.window.enabled = true
                 for _ in 1...5 {
                     await delay(60)

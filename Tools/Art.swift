@@ -132,10 +132,13 @@ private func installer(_ g: CGContext) {
     // Finder adds the two draggable icons and localized captions.
     g.setFillColor(rgb(0xf5f8f7))
     g.fill(CGRect(x: 0, y: 0, width: 640, height: 368))
-    label(g, "安装眠灯", at: 320, 54, size: 24, weight: .semibold, color: 0x192e31)
+    label(g, "MianDeng  眠灯", at: 320, 43, size: 24, weight: .semibold, color: 0x192e31)
     label(
-        g, "将眠灯拖入“应用程序”，然后从那里打开", at: 320, 82,
-        size: 14, weight: .regular, color: 0x4e6867)
+        g, "Drag MianDeng to Applications, then open it there.", at: 320, 73,
+        size: 14, weight: .medium, color: 0x354f4d)
+    label(
+        g, "将眠灯拖入“应用程序”，然后从那里打开", at: 320, 95,
+        size: 13, weight: .regular, color: 0x4e6867)
     g.setStrokeColor(rgb(0x248772))
     g.setLineWidth(3.2)
     g.setLineCap(.round)
@@ -147,7 +150,10 @@ private func installer(_ g: CGContext) {
     g.addLine(to: CGPoint(x: 331, y: 205))
     g.strokePath()
     label(
-        g, "首次打开后，点“授权并启用”安装控灯组件", at: 320, 330,
+        g, "Choose “Authorize & Enable” to install the helper.", at: 320, 314,
+        size: 13, weight: .regular, color: 0x546966)
+    label(
+        g, "首次打开后，点“授权并启用”安装控灯组件", at: 320, 336,
         size: 13, weight: .regular, color: 0x546966)
 }
 

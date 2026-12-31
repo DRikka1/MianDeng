@@ -32,7 +32,7 @@ final class LightEngine {
             NSNotification.Name.NSCalendarDayChanged,
         ] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                self?.tick("时间变更", recompute: true)
+                self?.tick("clock", recompute: true)
             }
         }
     }
@@ -40,7 +40,7 @@ final class LightEngine {
         let first = input == nil
         input = newValue
         self.request = request
-        tick(first ? "连接" : "更新规则", recompute: true)
+        tick(first ? "connect" : "rules", recompute: true)
         if first { settle() }
     }
     private func systemEvent(_ event: Int, lid: Int) {
@@ -48,10 +48,10 @@ final class LightEngine {
         switch event {
         case Int(MD_LID):
             guard (lid == 1) != policy.closed else { return }
-            tick(lid == 1 ? "合盖" : "开盖", lid: lid)
+            tick(lid == 1 ? "lid" : "open", lid: lid)
             if lid == 0 { settle() }
         case Int(MD_SLEEP):
-            if lid == 1 && !policy.closed { tick("休眠前", lid: lid) }
+            if lid == 1 && !policy.closed { tick("sleep", lid: lid) }
         case Int(MD_POWER):
             // Battery updates often arrive in groups. Keep the final event:
             // a cable may have been reattached in the same one-second burst.
@@ -68,7 +68,7 @@ final class LightEngine {
                 readPower(lid: lid)
             }
         case Int(MD_WAKE):
-            tick("醒来", lid: lid, recompute: true)
+            tick("wake", lid: lid, recompute: true)
             settle()
         default: break
         }
@@ -78,7 +78,7 @@ final class LightEngine {
         trailingPower = nil
         lastPower = Date()
         let before = lastReading
-        tick("电源变化", lid: lid)
+        tick("power", lid: lid)
         // Same verified output: no need for three more hardware reads.
         // Keep any earlier hot-plug checks already in progress.
         if let before, let after = lastReading, pending == nil,
@@ -91,7 +91,7 @@ final class LightEngine {
     private func settle() {
         settling.forEach { $0.cancel() }
         settling = [0.85, 3.5, 8.5].map { delay in
-            let item = DispatchWorkItem { [weak self] in self?.tick("复核") }
+            let item = DispatchWorkItem { [weak self] in self?.tick("verify") }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
             return item
         }
@@ -109,7 +109,7 @@ final class LightEngine {
         let target = timespec(tv_sec: Int(seconds), tv_nsec: Int((seconds - floor(seconds)) * 1e9))
         t.schedule(
             wallDeadline: DispatchWallTime(timespec: target) + .milliseconds(50), leeway: .milliseconds(120))
-        let title = next == policy.waitUntil ? "开盖复核" : "定时"
+        let title = next == policy.waitUntil ? "openCheck" : "schedule"
         t.setEventHandler { [weak self] in self?.tick(title, recompute: true) }
         t.resume()
         boundary = t
@@ -162,31 +162,22 @@ final class LightEngine {
             Int(MD_PORT_STATE), Int(MD_PORT_IO):
             lastApplied = nil
             report.state = .portIssue
-            let message: (String, String)
             switch status {
             case Int(MD_PORT_MISSING):
-                message = ("P01", "系统未列出可识别的 MagSafe 3 端口。")
+                report.diagnostic = "P01"
             case Int(MD_PORT_MULTIPLE):
-                message = ("P02", "发现多个候选端口，已暂停调光。")
+                report.diagnostic = "P02"
             case Int(MD_PORT_LAYOUT):
-                message = ("P03", "检测到 MagSafe 端口，控制器结构暂不支持。")
+                report.diagnostic = "P03"
             case Int(MD_PORT_STATE):
-                message = ("P04", "系统没有提供可信的线缆连接状态。")
+                report.diagnostic = "P04"
             default:
-                message = ("P05", "未能读取系统端口列表，请刷新后再试。")
+                report.diagnostic = "P05"
             }
-            report.diagnostic = message.0
-            report.detail = message.1
         case Int(MD_UNSUPPORTED):
             report.state = .unsupported
             lastApplied = nil
-            if version == "3.2.0" {
-                report.diagnostic = "F02"
-                report.detail = "线缆返回的版本信息格式异常，已暂停调光。"
-            } else {
-                report.diagnostic = "F01"
-                report.detail = "线缆固件 \(version) 暂不支持调光，仅支持 3.2.0。"
-            }
+            report.diagnostic = version == "3.2.0" ? "F02" : "F01"
         case Int(MD_OK):
             if write {
                 // Wait for the colour transition without delaying the power manager.
@@ -216,7 +207,6 @@ final class LightEngine {
             } else {
                 report.state = .failed
                 report.diagnostic = "L02"
-                report.detail = "线缆输出尚未达到目标。请重试，或重新连接 MagSafe。"
                 lastApplied = nil
             }
         default:
@@ -229,16 +219,13 @@ final class LightEngine {
             // Keep diagnostics stable and safe to copy. Don't include raw transport errors.
             if error.hasPrefix("cannot open the AppleHPM") {
                 report.diagnostic = error.contains("plugin") ? "H01" : "H02"
-                report.detail = "找到 MagSafe 端口，但系统未能打开控制接口。请在“状态与设置”中复制诊断信息。"
             } else if version.isEmpty {
                 report.diagnostic = "F03"
-                report.detail = "已找到端口，暂时读不到线缆固件。请重新连接 MagSafe 后刷新。"
             } else {
                 report.diagnostic = "L01"
-                report.detail = "已识别线缆，暂时无法调整指示灯。请重新连接后刷新。"
             }
         }
-        if mask & 1 == 0 && report.detail.isEmpty { report.detail = "系统未提供合盖通知，将在电源事件时复核。" }
+        report.lidEventsUnavailable = mask & 1 == 0
         if lastReading?.state != report.state || lastReading?.reason != report.reason
             || lastReading?.lidClosed != report.lidClosed
         {

@@ -37,3 +37,13 @@ enum Identity {
 @objc(MDObserver) protocol ReadingObserver {
     func update(_ snapshot: Data)
 }
+
+// Communicate only fixed failure codes across the authorization boundary.
+// The UI renders the message using its own current language.
+enum InstallFailure: String, Error, CaseIterable {
+    case permission, service, directory, conflict, save, signature, user, install
+    var token: String { "MD-HELPER[" + rawValue + "]" }
+    static func parse(_ output: String) -> Self {
+        allCases.first { output.contains($0.token) } ?? .install
+    }
+}

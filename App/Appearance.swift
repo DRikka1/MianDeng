@@ -88,7 +88,7 @@ struct StatusMark: View {
     private static let on = draw(filled: true)
     private static let off = draw(filled: false)
     private static let warning = NSImage(
-        systemSymbolName: "exclamationmark.circle", accessibilityDescription: "检查眠灯")
+        systemSymbolName: "exclamationmark.circle", accessibilityDescription: nil)
     static func image(_ state: EmblemState) -> NSImage {
         if state == .problem { return warning ?? off }
         return state.illuminated ? on : off
@@ -111,7 +111,6 @@ struct StatusMark: View {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "眠灯"
         return image
     }
 }

@@ -2,13 +2,6 @@ import Foundation
 
 enum LightMode: String, Codable, CaseIterable {
     case automatic, dark, normal
-    var label: String {
-        switch self {
-        case .automatic: return "自动"
-        case .dark: return "保持熄灭"
-        case .normal: return "正常显示"
-        }
-    }
 }
 
 struct NightWindow: Codable, Equatable {
@@ -82,18 +75,6 @@ struct Inputs: Codable, Equatable {
 enum Reason: String, Codable {
     case manualDim, manualNormal, focus, schedule, both, beforeSleep, syncOnOpen, ordinary
     var dim: Bool { self != .ordinary && self != .manualNormal }
-    var label: String {
-        switch self {
-        case .manualDim: return "已手动保持熄灭"
-        case .manualNormal: return "已手动恢复系统指示"
-        case .focus: return "睡眠专注模式已开启"
-        case .schedule: return "在设定的熄灯时段内"
-        case .both: return "睡眠专注模式与定时均生效"
-        case .beforeSleep: return "合盖提前熄灯"
-        case .syncOnOpen: return "刚刚开盖，等待睡眠状态同步"
-        case .ordinary: return "由 macOS 显示充电状态"
-        }
-    }
 }
 
 // One anticipation per lid closure. An actual Focus or scheduled interval takes
@@ -146,7 +127,7 @@ struct Reading: Codable, Equatable {
     var firmware = ""
     var port: String = ""
     var diagnostic: String = ""
-    var detail = ""
+    var lidEventsUnavailable = false
     var selector: Int?
     var pwm0: Int?
     var pwm3: Int?
@@ -159,7 +140,8 @@ struct Reading: Codable, Equatable {
     // invalidate the view hierarchy or rebuild the menu icon for those.
     func hasSameOutput(as other: Reading) -> Bool {
         state == other.state && reason == other.reason && firmware == other.firmware
-            && port == other.port && diagnostic == other.diagnostic && detail == other.detail
+            && port == other.port && diagnostic == other.diagnostic
+            && lidEventsUnavailable == other.lidEventsUnavailable
             && selector == other.selector && pwm0 == other.pwm0 && pwm3 == other.pwm3
             && lidClosed == other.lidClosed
     }

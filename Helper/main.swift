@@ -3,7 +3,7 @@ import Foundation
 
 let args = CommandLine.arguments
 guard getuid() == 0 && geteuid() == 0 else {
-    fputs("需要 macOS 管理员授权。\n", stderr)
+    fputs(InstallFailure.permission.token + "\n", stderr)
     exit(77)
 }
 do {
@@ -19,6 +19,6 @@ do {
         exit(64)
     }
 } catch {
-    fputs(error.localizedDescription + "\n", stderr)
+    fputs(((error as? InstallFailure) ?? .install).token + "\n", stderr)
     exit(1)
 }

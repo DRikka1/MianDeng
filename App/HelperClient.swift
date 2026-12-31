@@ -18,7 +18,7 @@ final class ReadingReceiver: NSObject, ReadingObserver {
 }
 @MainActor final class HelperClient {
     var observed: ((Reading) -> Void)?
-    var failed: ((String) -> Void)?
+    var failed: ((ClientFailure) -> Void)?
     private let receiver = ReadingReceiver()
     private var link: NSXPCConnection?
     private var token = UUID()
@@ -47,7 +47,7 @@ final class ReadingReceiver: NSObject, ReadingObserver {
         else { return .upgrading }
         return .waiting
     }
-    private func disconnected(_ id: UUID, _ message: String) {
+    private func disconnected(_ id: UUID, _ message: ClientFailure) {
         guard token == id, link != nil else { return }
         invalidate()
         failed?(message)
@@ -55,7 +55,7 @@ final class ReadingReceiver: NSObject, ReadingObserver {
     func submit(_ input: Inputs) {
         if link == nil {
             guard let binaryHash else {
-                failed?("App 内的控灯组件签名无效。")
+                failed?(ClientFailure("signature"))
                 return
             }
             let c = NSXPCConnection(machServiceName: Identity.service, options: .privileged)
@@ -67,7 +67,7 @@ final class ReadingReceiver: NSObject, ReadingObserver {
             token = id
             let closed: @Sendable () -> Void = { [weak self] in
                 DispatchQueue.main.async {
-                    self?.disconnected(id, "与控灯组件的连接中断。")
+                    self?.disconnected(id, ClientFailure("interrupted"))
                 }
             }
             c.interruptionHandler = closed
@@ -82,17 +82,17 @@ final class ReadingReceiver: NSObject, ReadingObserver {
         timeout?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, revision == self.requested && self.delivered != revision else { return }
-            self.disconnected(id, "控灯组件没有响应。请检查“登录项与扩展”里的后台活动权限。")
+            self.disconnected(id, ClientFailure("timeout"))
         }
         timeout = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
         let proxy =
             link.remoteObjectProxyWithErrorHandler { [weak self] error in
                 let code = (error as NSError).code
-                DispatchQueue.main.async { self?.disconnected(id, "暂时无法连接控灯组件（\(code)）。") }
+                DispatchQueue.main.async { self?.disconnected(id, ClientFailure("connect", code)) }
             } as? LightService
         proxy?.configure(data, request: revision) { [weak self] ok in
-            if !ok { DispatchQueue.main.async { self?.disconnected(id, "控灯组件拒绝了这次设置。") } }
+            if !ok { DispatchQueue.main.async { self?.disconnected(id, ClientFailure("rejected")) } }
         }
     }
     func shutDown(_ then: @escaping () -> Void) {
@@ -123,22 +123,23 @@ final class ReadingReceiver: NSObject, ReadingObserver {
         hasConnection = false
     }
 
-    func authorize(removing: Bool) async throws {
-        guard ownHash != nil, binaryHash != nil else { throw ClientFailure("无法验证应用签名。") }
+    func authorize(removing: Bool, strings t: AppStrings) async throws {
+        guard ownHash != nil, binaryHash != nil else { throw ClientFailure("signature") }
         let path = helper.path
         let action = removing ? " --remove" : " --install " + String(getuid())
-        let prompt = removing ? "移除眠灯的 MagSafe 控灯组件。" : "安装眠灯的控灯组件，在睡眠专注、设定时段或合盖时调整 MagSafe 指示灯。"
+        let prompt = t(removing ? "prompt.remove" : "prompt.install")
         let script = """
             on run argv
                 set targetFile to item 1 of argv
+                set dialogText to item 2 of argv
                 set cmd to (quoted form of targetFile) & "\(action)"
-                do shell script cmd with prompt "\(prompt)" with administrator privileges
+                do shell script cmd with prompt dialogText with administrator privileges
             end run
             """
         try await Task.detached(priority: .userInitiated) {
             let tool = Process()
             tool.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            tool.arguments = ["-e", script, path]
+            tool.arguments = ["-e", script, path, prompt]
             let errorPipe = Pipe()
             tool.standardError = errorPipe
             tool.standardOutput = FileHandle.nullDevice
@@ -148,14 +149,9 @@ final class ReadingReceiver: NSObject, ReadingObserver {
             if tool.terminationStatus != 0 {
                 let message = String(decoding: result, as: UTF8.self).trimmingCharacters(
                     in: .whitespacesAndNewlines)
-                if message.contains("(-128)") { throw ClientFailure("已取消授权。") }
-                throw ClientFailure(message.isEmpty ? "安装未完成。" : message)
+                if message.contains("(-128)") { throw ClientFailure("cancelled") }
+                throw ClientFailure(InstallFailure.parse(message).rawValue)
             }
         }.value
     }
-}
-struct ClientFailure: LocalizedError {
-    let detail: String
-    init(_ detail: String) { self.detail = detail }
-    var errorDescription: String? { detail }
 }

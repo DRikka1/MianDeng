@@ -26,6 +26,10 @@ swiftc -swift-version 5 -module-cache-path .build/module-cache Tools/Art.swift A
 "$OBJ/art" "$OBJ"
 iconutil -c icns "$OBJ/MianDeng.iconset" -o "$OBJ/MianDeng.icns"
 cp "$OBJ/MianDeng.icns" "$RES"
+for language in en zh-Hans; do
+  plutil -lint "Resources/$language.lproj/"*.strings
+  cp -R "Resources/$language.lproj" "$RES/"
+done
 cat LICENSE > "$RES/LICENSE.txt"
 printf '\n\nmagsafe-cli v0.12.0 (adapted for MianDeng)\nhttps://github.com/mpopv/magsafe-cli\n\n' >> "$RES/LICENSE.txt"
 cat Vendor/magsafe-cli/LICENSE >> "$RES/LICENSE.txt"

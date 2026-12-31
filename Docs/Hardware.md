@@ -1,48 +1,53 @@
-# 线缆控制与休眠
+# Cable control and sleep
 
-眠灯只对已确认的 MagSafe 3 线缆固件 **3.2.0** 启用调光。Mac、USB-C 电源适配器和磁吸线缆各自有版本号。App 中显示的版本来自线缆本身。
+MianDeng changes the brightness of a MagSafe 3 cable running **firmware 3.2.0**. The version shown in the panel comes from the cable. The Mac and the USB-C power adapter each have their own versions.
 
-## MagSafe 3 端口识别
+## Port discovery
 
-Beta 2 在 IOKit 中查找两种端口，检查整条控制器路径，再创建通信接口。旧版只识别第一种，查找失败也会显示等待接入。
+MianDeng checks the full IOKit path before opening the controller interface.
 
-| 端口类型 | 父设备 | 控制器 |
+| Port | Parent | Controller |
 | --- | --- | --- |
 | `AppleHPMInterfaceType11` | `AppleHPMDeviceHALType3` | `AppleHPM` |
-| `AppleTCControllerType11` | `AppleHPMDevice` | `AppleHPM` 或 `AppleHPMARMI2C` |
+| `AppleTCControllerType11` | `AppleHPMDevice` | `AppleHPM` or `AppleHPMARMI2C` |
 
-旧式端口的名称、编号和属性可对照 [whatcable 的已连接样例](https://github.com/darrylmorley/whatcable/issues/154)和[未连接样例](https://github.com/darrylmorley/whatcable/issues/580)。这些记录用于核对端口结构。两条路径的插件调用与控灯均由[模拟测试](../Tests/PortTests.c)覆盖，M1 Pro 与 Sonoma 的实际组合仍需实机确认。
+The older layout matches the registry examples in the whatcable project for a [connected cable](https://github.com/darrylmorley/whatcable/issues/154) and a [disconnected cable](https://github.com/darrylmorley/whatcable/issues/580). [Simulated port tests](../Tests/PortTests.c) exercise discovery, plug-in access and brightness control on both layouts. The M1 Pro and macOS Sonoma combination still needs a physical cable test.
 
-[端口检查](../Helper/MagSafePort.c)要求唯一匹配、描述为 `MagSafe 3`、端口类型为 17、端口号为 1。连接状态须为布尔值或整数 0、1。只在明确读到未接入时提示等待。未知、冲突或读失败时不发送亮度命令。
+[MagSafePort.c](../Helper/MagSafePort.c) requires one unambiguous match with description `MagSafe 3`, port type 17 and port number 1. Connection state must be a Boolean or an integer equal to 0 or 1. The panel shows **Waiting for MagSafe** when the port reports a disconnected cable. An unknown layout, conflicting matches or a read failure stops brightness commands and produces a [diagnostic code](Verification.md#diagnostic-codes).
 
-## 调光路径
+## Brightness control
 
-- [Device.c](../Helper/Device.c) 通过 [magsafe-cli](https://github.com/mpopv/magsafe-cli) 的 AppleHPM 接口识别端口、读取固件版本与当前输出。检测到未知固件、格式不匹配或设备不唯一时，跳过调光。
-- 熄灯时将绿色、橙色两组临时亮度设为 0%，恢复时将两组设为 100%。macOS 保留决定颜色和何时亮灯的权利。灯的颜色选择仍可为绿色或橙色，即使此时两路 PWM 输出都为零。
-- 控灯命令操作线缆易失内存。不会升级固件、写入永久校准值或调整充电上限。断开线缆两端使其完全失电，可恢复线缆默认值。重新连接时，App 会在收到电源事件后重新判断当前规则。
-- 通信接口由社区项目研究得出，属于 Apple 私有接口。请把支持范围限定在已经验证的设备和固件上。错误时不要跳过版本检查。
+[Device.c](../Helper/Device.c) uses the [adapted magsafe-cli interface](../Vendor/magsafe-cli/README.md) to read cable firmware and output. The helper skips dimming when the version is unsupported or malformed. This private interface can change across devices and software releases. Keep the firmware check in place.
 
-## 合盖时发生什么
+The helper sets the temporary brightness of both green and amber LEDs to 0% to turn the light off and 100% to restore normal operation. macOS controls the color and timing. A color can remain selected even when both pulse-width modulation (PWM) readings are zero.
 
-1. IOKit 发出合盖通知，控灯组件在系统睡眠前发出熄灯命令。即使随后整段睡眠没有任何用户进程运行，已下发的亮度也可由仍在供电的线缆保持。
-2. 之后只要收到睡眠联动信号或进入定时时段，实际命中的规则就接管当前合盖周期。两条规则都结束后可恢复，即便盖子依旧合着。若始终没有收到有效规则，提前熄灯持续到开盖。
-3. 如果先收到了开盖事件，尚未收到睡眠信号，并且用户开启了跟随睡眠，App 会再等 6 秒，让手机的状态有时间同步。收到睡眠信号时保持熄灯，否则恢复。
-4. 系统挂起时 App 无法保证按秒执行。错过的时段按恢复运行时的当地时间重算。若熄灯期间线缆断电或被重新插入，而系统还没恢复执行，灯可能暂时亮起。
+These commands use volatile cable memory. Firmware, permanent calibration and charging limits stay unchanged. Disconnecting both ends removes power and resets the brightness. On reconnection, the next power event lets the helper apply the current rules.
 
-普通电量更新若读数未变，就略过额外的三次复查。同一秒内的密集通知合并处理，并保留末次检查，避免漏掉快速重新插线。合盖通知独立处理。主窗口关闭时释放界面，菜单栏复用静态图标。
+## When the lid closes
 
-App 不创建阻止休眠的电源断言，不改变电源计划，不安排唤醒。系统请求休眠时，独立队列立即调用 IOAllowPowerChange。定时器使用系统墙上时钟，不会主动唤醒 Mac。外接显示器下，合盖后系统可能继续运行，判断休眠时应结合系统睡眠记录。
+1. In **Auto** with **Turn off when lid closes** enabled, the helper responds to the lid event before sleep. The powered cable can hold the light off while the Mac sleeps.
+2. If Sleep Focus or the schedule becomes active, that rule takes over for the current lid closure. After both rules end, normal brightness can return even with the lid closed. If neither takes over, the initial setting lasts until the lid opens.
+3. When the lid opens after a lid-only shutdown of the light, the helper allows up to six seconds for a delayed Sleep Focus signal if that integration is enabled. An active Focus or schedule keeps the light off.
+4. While macOS suspends the app, time boundaries and incoming events can be delayed. The helper recalculates the schedule from local time when execution resumes. A power interruption during sleep can temporarily bring the light back on.
 
-## 睡眠专注信号
+The helper coalesces bursts of power notifications and keeps a final check to catch quick reconnections. An unchanged reading skips three additional checks. Lid events take their own path. The app releases the window when it closes and reuses static menu bar images.
 
-公开测试版通过 macOS 26 及以上版本的[快捷指令自动化](https://support.apple.com/zh-cn/125148)接收两个本机 URL 事件。只有用户首次点击复制链接后才会建立配对。处理程序逐字匹配两条完整链接，其他输入全部忽略，不接受文件路径或命令。两个链接只改变睡眠规则，不能更改权限、安装组件或覆盖手动模式。快捷指令信号是事件通知，若在休眠中丢失，App 无法反推手机当时的状态。为避免关闭事件丢失后长期熄灯，单次联动最多保留 18 小时。
+MianDeng leaves power plans unchanged, holds no sleep-prevention assertion and requests no scheduled wake. A separate queue calls `IOAllowPowerChange` promptly. Schedule timers use the system wall clock. An external display can keep a closed Mac awake. Use the [sleep log checks](Verification.md#verify-system-sleep) to distinguish the two cases.
 
-配对标识存放于当前用户的偏好设置。请勿公开粘贴链接。使用同一 Apple 账户时，快捷指令和剪贴板可能随系统设置在设备间同步。重置后旧链接立即失效。使用带团队标识的开发签名构建时，则由 Apple 的专注模式过滤条件交付事件。
+## Sleep Focus
 
-## 权限和数据
+The public beta uses [Mac Shortcuts automations](https://support.apple.com/en-us/125148) on macOS 26 or later. Copying a link for the first time creates a private pair of local URLs. [FocusRelay](../App/FocusRelay.swift) accepts only the two exact URLs. They signal the start or end of Sleep Focus. They cannot supply commands, install the helper, change permissions or override a manual mode.
 
-- 管理员授权安装固定路径的本地辅助程序及其启动描述文件。服务按需连接，不提供通用命令执行接口。只有安装时绑定的用户和对应签名版本的 App 可以提交规则，App 也会校验辅助程序。
-- 安装位置为 `/Library/PrivilegedHelperTools/org.miandeng.MianDeng.LightService` 和 `/Library/LaunchDaemons/org.miandeng.MianDeng.LightService.plist`。
-- 入站指令只有配置、恢复并结束控制两种。辅助程序校验参数范围和消息大小。正常退出、客户端异常断开时会尝试恢复亮度，失去连接后空闲约 20 秒退出。
-- 用户设置、最近一次收到的睡眠状态与时间保存在当前账户的本地偏好设置。面板中的最近事件保存在内存。App 不读取专注模式数据库，不申请完全磁盘访问，不上传日志。
-- 控灯程序只能在电脑实际获得执行机会时应用新设置。退出或移除组件前请先确认“正常显示”。如遇意外，线缆完全断电仍是独立的恢复方法。
+A missed event cannot be reconstructed from the phone. If the off event is lost, the Shortcuts session expires after 18 hours. The pairing identifier lives in the current user’s preferences. Shortcuts and the clipboard may sync between devices according to the user’s Apple settings. **Reset Links** invalidates both URLs.
+
+The [developer-signed build](Build.md#local-build-with-a-native-focus-filter) receives events from Apple’s Focus filter. It also checks the current filter when the app starts or the Mac wakes.
+
+## Permissions and privacy
+
+- Administrator approval installs the local helper and its launch configuration. Only the account bound during installation and the matching app build can submit rules. The app also verifies the helper.
+- The two installed paths are `/Library/PrivilegedHelperTools/org.miandeng.MianDeng.LightService` and `/Library/LaunchDaemons/org.miandeng.MianDeng.LightService.plist`.
+- The service accepts configuration or a request to restore and release control. It validates input sizes and ranges, tries to restore brightness on quit or an unexpected disconnect, and exits after about 20 seconds idle without a client.
+- The app stores your language, rules and the last received Focus state and time in the current account’s local preferences. Recent activity stays in memory. MianDeng neither reads the Focus database nor uploads logs. It does not request Full Disk Access.
+- Choose **Normal** before removing the helper. If the app cannot run, disconnect both ends of the cable to reset its brightness.
+
+[Back to the README](../README.md) · [Verification checklist](Verification.md)

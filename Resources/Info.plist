@@ -2,17 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleDisplayName</key><string>眠灯</string>
   <key>CFBundleName</key><string>眠灯</string>
   <key>CFBundleExecutable</key><string>MianDeng</string>
   <key>CFBundleIdentifier</key><string>org.miandeng.MianDeng</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>MianDeng.icns</string>
-  <key>CFBundleLocalizations</key><array><string>zh-Hans</string></array>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
   <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>3</string>
-  <key>MDDisplayVersion</key><string>1.0 Beta 2</string>
+  <key>CFBundleVersion</key><string>4</string>
+  <key>MDDisplayVersion</key><string>1.0 Beta 3</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>LSUIElement</key><true/>

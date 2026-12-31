@@ -14,17 +14,19 @@ struct ControlPanel: View {
     static let width: CGFloat = 424
     private var auto: Bool { model.rules.mode == .automatic }
 
+    var t: AppStrings { model.strings }
+
     var body: some View {
         VStack(spacing: 0) {
             header
             modeRow.padding(.top, 20)
             sectionLabel.padding(.top, 24)
             VStack(spacing: 0) {
-                preference(.sleep, "跟随睡眠专注", model.focusLabel, toggle: $model.rules.followSleep)
+                preference(.sleep, t("rule.focus"), model.focusLabel, toggle: $model.rules.followSleep)
                 ruleDivider
-                preference(.lid, "合盖熄灯", "合上屏幕立即熄灯，白天也生效", toggle: $model.rules.prepareOnClose)
+                preference(.lid, t("rule.lid"), t("rule.lidHint"), toggle: $model.rules.prepareOnClose)
                 ruleDivider
-                preference(.timer, "定时熄灯", model.nextText, toggle: $model.rules.window.enabled)
+                preference(.timer, t("rule.schedule"), model.nextText, toggle: $model.rules.window.enabled)
                 if model.rules.window.enabled {
                     schedule.padding(.bottom, 14)
                         .transition(
@@ -47,12 +49,12 @@ struct ControlPanel: View {
         .tint(Ink.accent)
         .sheet(isPresented: $model.guidance) { guide }
         .sheet(isPresented: $model.showingAbout) { details }
+        .environment(\.locale, t.locale)
     }
 
     var warning: String? {
-        if let message = model.message { return message }
-        if !model.reading.detail.isEmpty && model.auth.ready { return model.reading.detail }
-        return nil
+        if let message = model.message { return message.message(in: t) }
+        return model.auth.ready ? t.detail(model.reading) : nil
     }
 
     private var header: some View {
@@ -62,7 +64,7 @@ struct ControlPanel: View {
                     Text("MagSafe 3").fontWeight(.medium)
                     if model.auth.ready && !model.reading.firmware.isEmpty {
                         Circle().frame(width: 2.5, height: 2.5).opacity(0.7)
-                        Text("固件 " + model.reading.firmware)
+                        Text(t("firmware") + " " + model.reading.firmware)
                     }
                 }.font(.system(size: 12)).foregroundStyle(Ink.soft)
                 Text(model.status).font(.system(size: 25, weight: .semibold))
@@ -87,12 +89,16 @@ struct ControlPanel: View {
             Button {
                 if model.auth == .disconnected { model.recheck() } else { model.authorize() }
             } label: {
-                Text(model.busy ? "授权中…" : (model.auth == .disconnected ? "重新连接" : "授权并启用"))
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Ink.background).padding(.horizontal, 16).frame(height: 31)
-                    .background(Ink.strong, in: Capsule()).contentShape(Capsule())
+                Text(
+                    model.busy
+                        ? t("authorize.wait")
+                        : (model.auth == .disconnected ? t("authorize.connect") : t("authorize.enable"))
+                )
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Ink.background).padding(.horizontal, 16).frame(height: 31)
+                .background(Ink.strong, in: Capsule()).contentShape(Capsule())
             }.disabled(model.busy)
-            Button("了解详情") { model.showingAbout = true }.foregroundStyle(Ink.soft)
+            Button(t("more")) { model.showingAbout = true }.foregroundStyle(Ink.soft)
                 .font(.system(size: 12))
         }.buttonStyle(.plain)
     }
@@ -110,7 +116,7 @@ struct ControlPanel: View {
                                 ? "circle.lefthalf.filled" : mode == .dark ? "moon" : "sun.max"
                         )
                         .font(.system(size: 13, weight: .medium)).accessibilityHidden(true)
-                        Text(mode.label).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                        Text(t.mode(mode)).font(.system(size: 13, weight: selected ? .semibold : .regular))
                     }
                     .foregroundStyle(selected ? Ink.strong : Ink.soft)
                     .frame(maxWidth: .infinity, minHeight: 33)
@@ -122,9 +128,7 @@ struct ControlPanel: View {
                         }
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-                    .help(
-                        mode == .automatic ? "按下方规则自动熄灯和恢复" : mode == .dark ? "持续熄灯，直到切回自动" : "由系统显示充电状态，暂停自动规则"
-                    )
+                    .help(t("help." + mode.rawValue))
             }
         }
         .padding(3).background(Ink.control, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -134,12 +138,12 @@ struct ControlPanel: View {
 
     private var sectionLabel: some View {
         HStack {
-            Text("自动规则").font(.system(size: 12, weight: .semibold))
+            Text(t("rules.title")).font(.system(size: 12, weight: .semibold))
             Spacer()
             if auto {
-                Text("满足任一条件即熄灯").font(.system(size: 11.5))
+                Text(t("rules.hint")).font(.system(size: 11.5))
             } else {
-                Button("已暂停 · 切回自动") { model.rules.mode = .automatic }
+                Button(t("rules.resume")) { model.rules.mode = .automatic }
                     .buttonStyle(.plain).foregroundStyle(Ink.accent).font(.system(size: 12))
             }
         }.foregroundStyle(Ink.soft).padding(.horizontal, 3).padding(.bottom, 4)
@@ -175,10 +179,11 @@ struct ControlPanel: View {
                             model.guidance = true
                         } label: {
                             HStack(spacing: 2.5) {
-                                Text(available ? "设置" : "说明").font(.system(size: 11.5, weight: .medium))
+                                Text(available ? t("focus.setup") : t("focus.info")).font(
+                                    .system(size: 11.5, weight: .medium))
                                 Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
                             }.foregroundStyle(Ink.accent).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel("设置睡眠专注模式")
+                        }.buttonStyle(.plain).accessibilityLabel(t("focus.configure"))
                     }
                 }
                 Text(subtitle).font(.system(size: 12)).foregroundStyle(Ink.soft)
@@ -207,20 +212,26 @@ struct ControlPanel: View {
     private var schedule: some View {
         VStack(spacing: 12) {
             HStack(spacing: 6) {
-                Text("熄灯")
-                DatePicker("熄灯时间", selection: timeBinding(\.start), displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.field).labelsHidden().fixedSize()
+                Text(t("schedule.off"))
+                DatePicker(
+                    t("schedule.startTime"), selection: timeBinding(\.start),
+                    displayedComponents: .hourAndMinute
+                )
+                .datePickerStyle(.field).labelsHidden().fixedSize()
                 Spacer(minLength: 2)
                 Image(systemName: "arrow.right").font(.system(size: 11)).accessibilityHidden(true)
                 Spacer(minLength: 2)
-                Text(model.rules.window.crossesMidnight ? "次日恢复" : "恢复")
-                DatePicker("恢复时间", selection: timeBinding(\.end), displayedComponents: .hourAndMinute)
-                    .datePickerStyle(.field).labelsHidden().fixedSize()
+                Text(model.rules.window.crossesMidnight ? t("schedule.tomorrow") : t("schedule.restore"))
+                DatePicker(
+                    t("schedule.endTime"), selection: timeBinding(\.end), displayedComponents: .hourAndMinute
+                )
+                .datePickerStyle(.field).labelsHidden().fixedSize()
             }.font(.system(size: 12)).foregroundStyle(Ink.soft)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
                     let selected = model.rules.window.daySelected(i)
-                    let name = ["一", "二", "三", "四", "五", "六", "日"][i]
+                    let name = t("shortDay." + String(i))
+                    let fullName = t("weekday." + String(i))
                     if i > 0 { Spacer(minLength: 3) }
                     Button {
                         let mask = model.rules.window.days ^ (1 << i)
@@ -234,8 +245,8 @@ struct ControlPanel: View {
                                     .opacity(selected ? 1 : 0)
                             }
                             .contentShape(Circle()).animation(reduced ? nil : Motion.selection, value: selected)
-                    }.buttonStyle(.plain).help("按开始日期计算 · 星期" + name)
-                        .accessibilityLabel("星期" + name).accessibilityAddTraits(selected ? .isSelected : [])
+                    }.buttonStyle(.plain).help(t("schedule.dayHint", fullName))
+                        .accessibilityLabel(fullName).accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
@@ -249,36 +260,57 @@ struct ControlPanel: View {
             Text(message).font(.system(size: 12)).lineLimit(2).help(message)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button("查看") { model.showingAbout = true }.font(.system(size: 12)).buttonStyle(.link)
+            Button(t("show")) { model.showingAbout = true }.font(.system(size: 12)).buttonStyle(.link)
         }.padding(.bottom, 12)
+    }
+
+    // Always show the globe so the language control can be found before setup.
+    var languageMenu: some View {
+        Menu {
+            Picker(t("language"), selection: $model.language) {
+                ForEach(InterfaceLanguage.allCases, id: \.self) { language in
+                    Text(t.title(language)).tag(language)
+                }
+            }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "globe").font(.system(size: 13))
+                Text(t("language.short")).font(.system(size: 11.5, weight: .medium))
+            }.frame(height: 24).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(t("language.menu")).accessibilityValue(t.title(model.language))
+        .help(t("language.menu"))
     }
 
     private var footer: some View {
         HStack(spacing: 13) {
             HStack(spacing: 7) {
-                Toggle("登录时启动", isOn: Binding(get: { model.startAtLogin }, set: model.setLogin))
+                Toggle(t("login"), isOn: Binding(get: { model.startAtLogin }, set: model.setLogin))
                     .toggleStyle(LampSwitch(small: true))
-                Text("登录时启动").font(.system(size: 12))
+                if model.loginPending {
+                    Button(t("login.allow")) { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(.link)
+                        .font(.system(size: 12))
+                } else {
+                    Text(t("login")).font(.system(size: 12))
+                }
             }
-            Spacer(minLength: 1)
-            if model.loginPending {
-                Button("允许登录项") { SMAppService.openSystemSettingsLoginItems() }.buttonStyle(.link)
-                    .font(.system(size: 11))
-            }
+            Spacer(minLength: 3)
+            languageMenu
             Button {
                 if !reduced { withAnimation(.easeOut(duration: 0.4)) { turns += 360 } }
                 model.recheck()
             } label: {
                 Image(systemName: "arrow.clockwise").rotationEffect(.degrees(turns)).frame(
                     width: 22, height: 24)
-            }.help("刷新指示灯状态").accessibilityLabel("刷新指示灯状态")
+            }.help(t("refresh")).accessibilityLabel(t("refresh"))
             Button {
                 model.showingAbout = true
             } label: {
                 Image(systemName: "info.circle").frame(width: 22, height: 24)
-            }.help("状态与设置").accessibilityLabel("状态与设置")
+            }.help(t("settings")).accessibilityLabel(t("settings"))
             Divider().frame(height: 12)
-            Button("退出") { model.quit?() }.help("恢复亮度并退出眠灯").font(.system(size: 12))
+            Button(t("app.quit")) { model.quit?() }.help(t("app.quitRestore")).font(.system(size: 12))
         }
         .font(.system(size: 14)).buttonStyle(.plain).foregroundStyle(Ink.soft)
         .padding(.top, 10).padding(.horizontal, 2).disabled(model.busy)

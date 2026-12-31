@@ -1,56 +1,78 @@
-# 验证眠灯
+# Test MianDeng
 
-## Beta 2 验证范围
+## Beta 3 coverage
 
-| 项目 | 覆盖方式 |
+| Area | What the tests cover |
 | --- | --- |
-| M1 Pro 所用的 `AppleTCControllerType11` | 模拟 IOKit 层级、控制插件与线缆响应，运行实际的端口发现、固件检查和双通道亮度代码。M1 Pro 搭配 macOS Sonoma 的实机读写待确认。 |
-| `AppleHPMInterfaceType11` | 同样的模拟读写测试，另在较新的 Apple 芯片 Mac 上只读检查真实端口发现。 |
-| 主窗口 | 使用模拟状态运行实际 SwiftUI 界面。检查展开、快速反向切换、窗口顶部位置、关闭后的视图释放和重新打开。 |
-| 休眠与规则 | 通过本地 XPC 和模拟线缆检查合盖、休眠、延迟到达的专注事件、定时重叠、连续电量变化、断开重连和退出恢复。 |
+| English and Simplified Chinese | Matching keys, placeholders, language selection, saved preferences, schedules, diagnostics and helper errors. The menu switch updates the window title and status while preserving rules and Focus state. |
+| Control panel | The actual SwiftUI views run with simulated input. Checks cover light and dark appearances, expanding the schedule, rapid reversals, a stable top edge, releasing a closed window and reopening it. |
+| `AppleTCControllerType11` | Simulated IOKit registry, plug-in and cable responses exercise the production discovery code, firmware check and both LED channels. Physical dimming on an M1 Pro running Sonoma still needs confirmation. |
+| `AppleHPMInterfaceType11` | The same simulated tests cover this path. An earlier read-only hardware check also identified this port on a newer Apple silicon Mac. |
+| Sleep and rules | Local XPC with a mock cable covers the lid, sleep, late Focus events, overlapping schedules, power bursts, reconnections and restoration on quit. |
+| Public installer | The verification script mounts the image read-only, checks the app signature and Applications link, and compares both executable files and both language bundles with the build. |
 
-## 无硬件测试
+## Run without a cable
 
-在项目根目录运行以下命令。测试不会接入实际线缆，也不会安装守护进程。
+Run these commands from the repository root. They use simulated devices and leave the system service untouched.
 
 ```sh
 bash Tools/test.sh
 bash Tools/integration.sh
+bash Tools/preview.sh
 ```
 
-第一组校验适配后的源文件及许可的 Git 对象标识、跨午夜时段、星期选择、夏令时、手动覆盖、专注重叠、开盖延时、双通道写入、未知固件和错误路径。第二组将正式控制器连接到模拟线缆，经带代码签名检查的匿名 XPC 通道提交规则。正常本机环境可运行，限制进程通信的沙箱可能会拦截这个测试。
+The first suite verifies the adapted vendor files and license against their recorded Git blob IDs. It covers overnight windows, selected days, daylight saving changes, manual overrides, Focus overlap, the grace period after opening the lid, both LED channels, unknown firmware and error paths. The Shortcuts tests cover pairing, reset, invalid links and the 18-hour expiry.
 
-构建脚本检查 App 签名和内嵌辅助程序的签名约束。带开发团队签名的构建还检查 App Intents 元数据。图形会话中可另外运行 `bash Tools/preview.sh`。
+The integration suite passes rules to the production controller through a signature-checked anonymous XPC connection. Run it in a local session that permits process communication. The preview suite needs a graphical session. It renders the panel, setup guide and settings views under `.build/previews/`.
 
-快捷指令测试覆盖两个合法事件、错误标识、重置、额外参数、无效协议和 18 小时失效。若要验证磁盘映像，请执行 [打包与检查](Build.md) 中的步骤。
+The [build and packaging instructions](Build.md) include signature checks, native App Intents metadata verification and disk image checks.
 
-## 端口诊断
+## Check the language switch
 
-接上线缆后先点刷新。点主窗口右下角 ⓘ →「复制诊断信息」可以复制机型代号、系统与应用版本、端口、固件、状态和诊断代码。内容在本机生成，不含序列号、专注状态、规则、配对链接或系统日志。
+1. Note the selected mode, rule switches, schedule, login setting and any active Focus. Open the globe menu and choose **English**.
+2. Check the panel, menu bar commands, schedule days and **Status & Settings**. Switch to Simplified Chinese from the open settings sheet. Confirm both the sheet and the main window update.
+3. Choose the other language from the menu bar, then quit and reopen MianDeng. Confirm the chosen language and original rules remain in place.
+4. Choose **System Default**. The app uses the first supported language in the Mac’s preferred languages, falling back to English. Check that the Mac’s system language has stayed the same.
+5. In a native build, check that the existing Sleep Focus filter is still listed and enabled in System Settings. System-owned screens follow macOS language preferences.
 
-| 代码 | 含义 |
+## Diagnostic codes
+
+Connect the cable and click Refresh. Open **Status & Settings** → **Copy Diagnostics**. The local report includes the model identifier, macOS and app versions, port, cable firmware, state and diagnostic code. It excludes serial numbers, Focus state, rules, pairing links and system logs.
+
+| Code | Meaning |
 | --- | --- |
-| `P01` / `P02` | 没有匹配端口 / 检测到多个不同端口 |
-| `P03` / `P04` / `P05` | 端口结构未知 / 连接状态不可信 / 系统端口读取失败 |
-| `H01` / `H02` | 无法打开控制器插件 / 无法取得所需接口 |
-| `F01` / `F02` / `F03` | 未支持的固件 / 版本信息格式异常 / 无法读取版本 |
-| `L01` / `L02` | 调光通信失败 / 输出与目标不一致 |
+| `P01` | No matching port |
+| `P02` | More than one possible port |
+| `P03` | Unknown controller layout |
+| `P04` | Unreliable connection state |
+| `P05` | Port enumeration failed |
+| `H01` | The controller plug-in could not be opened |
+| `H02` | The required interface was unavailable |
+| `F01` | Unsupported firmware |
+| `F02` | Invalid firmware data |
+| `F03` | Firmware read failed |
+| `L01` | Brightness command failed |
+| `L02` | Readback differed from the requested output |
 
-## 接上 MagSafe 3 后验收
+## Check with a MagSafe 3 cable
 
-先记下原来的定时、专注和控制方式。建议点主窗口右下角的 ⓘ，同时核对实际接头的灯和两路输出。不同线缆正常工作时的数值可以不同。
+Record the original rules before testing. Compare the connector with the two output readings in **Status & Settings**. Normal readings can differ by cable.
 
-| 操作 | 预期 |
+| Action | Expected result |
 | --- | --- |
-| 从「正常显示」切到「保持熄灭」，再切回「自动」 | 熄灯时两路读数均为零。自动规则都不生效时，恢复原有颜色和亮度。 |
-| 开启「合盖熄灯」，先合盖，稍后从 iPhone 开启「睡眠」 | 合盖即熄灯。若期间系统能收到专注信号，状态从「合盖提前熄灯」转为「睡眠专注模式已开启」。 |
-| 睡眠专注保持开启时开盖，再结束专注 | 开盖时保持熄灯。没有其他生效规则时，结束专注后恢复。 |
-| 保持开盖并关闭睡眠专注，设置接下来的一分钟为定时时段 | 开始时熄灯，结束时恢复。状态记录显示两次「定时」。 |
-| 打开睡眠专注并跨过定时结束点 | 睡眠专注结束前继续熄灯。 |
-| 从未开启专注，白天只合盖再开盖 | 合盖即灭。启用可用的睡眠专注联动后，开盖时最多等约 6 秒再恢复。关闭「合盖熄灯」后，白天合盖不再触发。 |
-| 熄灯时退出眠灯 | 指示灯恢复正常显示。再次打开 App 后根据当前规则重新判断。 |
+| Choose **Normal**, then **Keep Off**, then **Auto** outside active hours | Both outputs reach zero in Keep Off. The original charging indication returns in Auto. |
+| Enable **Turn off when lid closes**, close the lid, then turn on Sleep Focus on iPhone | The light goes out at lid close. If macOS delivers the Focus signal, the Sleep Focus rule takes over. |
+| Open the lid with Sleep Focus on, then end Focus | The light stays off when opened and returns after Focus ends if no other rule applies. |
+| With the lid open and Focus off, schedule a one-minute window | The light turns off at the start and returns at the end. Activity shows both changes. |
+| Keep Sleep Focus on past the scheduled end | The light stays off until Focus ends. |
+| Close and reopen the lid with no active Focus or schedule | The light goes out at lid close. With Focus integration available and enabled, reopening allows up to six seconds for sync. Disable the lid rule to skip this behavior. |
+| Quit while the light is off | The helper tries to restore normal output. Reopening the app applies the current rules. |
 
-验证完恢复原来的规则。不要把外接显示器下的合盖办公直接认作系统睡眠。如需验证真正休眠，可以在合盖后从外接显示器的苹果菜单进入睡眠，或在没有外接显示器时按平时习惯合盖。保持线缆供电，稍后从 iPhone 开启睡眠专注。观察接头状态，并在开盖后检查系统记录。
+Restore the original settings after testing.
+
+## Verify system sleep
+
+A closed Mac attached to an external display can remain awake. Use the Apple menu to put it to sleep if needed, or test with the display disconnected. Leave the cable powered, turn on Sleep Focus on the iPhone after closing the lid and observe the light. Once the Mac wakes, check its recent sleep records.
 
 ```sh
 pmset -g log | grep -E 'Entering Sleep|DarkWake from|Wake from' | tail -n 25
@@ -58,6 +80,8 @@ pmset -g assertions | grep -i MianDeng
 pmset -g sched | grep -i MianDeng
 ```
 
-后两条命令用于排查由眠灯持有的断言和预约唤醒，正常情况下没有匹配行。系统维护引起的后台唤醒仍可能出现。用户进程在整个休眠期间未获得执行机会时，面板不会补造中途的读数。
+The last two commands should show no MianDeng sleep assertions or wake requests. Background maintenance wakes can still appear. The activity list records readings only when macOS lets the helper run.
 
-报告兼容性时可附上系统版本、芯片型号、线缆固件、复现步骤、灯的颜色及输出数值。请先移除序列号、签名身份、个人账号和完整系统日志。
+When [reporting an issue](https://github.com/DRikka1/MianDeng/issues), include the chip, macOS version, cable firmware, reproduction steps and observed color or output. Remove personal account details, signing identities, serial numbers and full logs.
+
+[Back to the README](../README.md) · [How the hardware works](Hardware.md)

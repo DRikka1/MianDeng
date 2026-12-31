@@ -1,12 +1,6 @@
 import Darwin
 import Foundation
 
-struct InstallFailure: LocalizedError {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var errorDescription: String? { message }
-}
-
 // The installer takes no caller-controlled paths or commands. It only publishes
 // this embedded executable and a fixed Mach service, pinned to the client hash.
 enum Install {
@@ -18,14 +12,12 @@ enum Install {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         proc.arguments = args
-        let pipe = Pipe()
-        proc.standardError = pipe
+        proc.standardError = FileHandle.nullDevice
         proc.standardOutput = FileHandle.nullDevice
         try proc.run()
-        let reason = pipe.fileHandleForReading.readDataToEndOfFile()
         proc.waitUntilExit()
         if proc.terminationStatus != 0 && !quiet {
-            throw InstallFailure(String(data: reason, encoding: .utf8) ?? "无法加载控灯服务")
+            throw InstallFailure.service
         }
     }
     static func trustedDirectory(_ folder: URL) throws {
@@ -39,7 +31,7 @@ enum Install {
             attrs[.ownerAccountID] as? Int == 0,
             let p = attrs[.posixPermissions] as? Int, (p & 0o022) == 0
         else {
-            throw InstallFailure("辅助工具目录权限不符合要求。")
+            throw InstallFailure.directory
         }
     }
     static func previous() throws -> Data? {
@@ -49,7 +41,7 @@ enum Install {
             plist["Label"] as? String == Identity.service,
             (plist["ProgramArguments"] as? [String])?.first == target.path
         else {
-            throw InstallFailure("已有同名的其他系统服务，已停止安装。")
+            throw InstallFailure.conflict
         }
         return data
     }
@@ -59,7 +51,7 @@ enum Install {
         try data.write(to: staged, options: .withoutOverwriting)
         try fm.setAttributes(
             [.ownerAccountID: 0, .groupOwnerAccountID: 0, .posixPermissions: mode], ofItemAtPath: staged.path)
-        guard rename(staged.path, path.path) == 0 else { throw InstallFailure("发布控灯服务失败。") }
+        guard rename(staged.path, path.path) == 0 else { throw InstallFailure.save }
     }
     static func enable(uid: uid_t) throws {
         let executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
@@ -69,18 +61,18 @@ enum Install {
             let client = Identity.hash(outer, id: Identity.app),
             let helper = Identity.hash(executable, id: Identity.service)
         else {
-            throw InstallFailure("应用签名校验失败，请从完整 App 中重新安装。")
+            throw InstallFailure.signature
         }
         var console = stat()
         guard stat("/dev/console", &console) == 0, uid >= 500, uid == console.st_uid else {
-            throw InstallFailure("请在当前登录账户下启用控灯。")
+            throw InstallFailure.user
         }
         try trustedDirectory(launch.deletingLastPathComponent())
         try trustedDirectory(target.deletingLastPathComponent())
         let old = try previous()
         let oldFile = try? Data(contentsOf: target)
         if old == nil && oldFile != nil && Identity.hash(target, id: Identity.service) == nil {
-            throw InstallFailure("检测到其他同名文件，已停止安装。")
+            throw InstallFailure.conflict
         }
         let config: [String: Any] = [
             "Label": Identity.service,
@@ -97,7 +89,7 @@ enum Install {
         do {
             try save(code, to: target, mode: 0o755)
             guard Identity.hash(target, id: Identity.service) == helper else {
-                throw InstallFailure("辅助工具签名不一致。")
+                throw InstallFailure.signature
             }
             try save(payload, to: launch, mode: 0o644)
             try run(["bootstrap", "system", launch.path])

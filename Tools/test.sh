@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build/qa .build/module-cache
+cp -R Resources/*.lproj .build/qa/
 (
   cd Vendor/magsafe-cli
   while read -r hash path; do
@@ -17,5 +18,7 @@ clang -std=c11 -Wall -Wextra -Werror -DMD_MOCK -IVendor/magsafe-cli/src -IHelper
 .build/qa/channels
 clang -std=c11 -Wall -Wextra -Werror -IHelper -IVendor/magsafe-cli/src Tests/PortTests.c -framework CoreFoundation -framework IOKit -o .build/qa/ports
 .build/qa/ports
-swiftc -swift-version 5 -module-cache-path .build/module-cache Shared/Rules.swift App/Diagnostics.swift Tests/DiagnosticTests.swift -o .build/qa/diagnostics
+swiftc -swift-version 5 -module-cache-path .build/module-cache Shared/Rules.swift App/Language.swift App/Diagnostics.swift Tests/DiagnosticTests.swift -o .build/qa/diagnostics
 .build/qa/diagnostics
+swiftc -swift-version 5 -module-cache-path .build/module-cache Shared/*.swift App/Language.swift App/Diagnostics.swift Tests/LanguageTests.swift -framework Security -o .build/qa/languages
+.build/qa/languages

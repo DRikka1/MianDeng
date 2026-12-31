@@ -5,10 +5,12 @@ import SwiftUI
 
 @main struct MianDengApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
+    @ObservedObject private var model = LampModel.shared
     var body: some Scene {
         Settings { EmptyView() }.commands {
             CommandGroup(replacing: .appSettings) {
-                Button("打开眠灯") { delegate.present() }.keyboardShortcut(",", modifiers: .command)
+                Button(model.strings("app.open")) { delegate.present() }.keyboardShortcut(
+                    ",", modifiers: .command)
             }
         }
     }
@@ -20,12 +22,14 @@ import SwiftUI
     private var content: NSHostingView<ControlPanel>?
     private var cancellable: AnyCancellable?
     private let model = LampModel.shared
+    private var t: AppStrings { model.strings }
     private var quitting = false
     private var oldHeight: CGFloat = 0
     func applicationDidFinishLaunching(_ note: Notification) {
         NSApp.setActivationPolicy(.accessory)
         #if MD_PREVIEW
             if model.preview {
+                model.changedSignal = { [weak self] in self?.refreshIcon() }
                 if CommandLine.arguments.contains("--test-transitions") {
                     testTransitions(model)
                 } else if CommandLine.arguments.contains("--preview-ui") {
@@ -59,8 +63,11 @@ import SwiftUI
     }
     func refreshIcon() {
         let symbol = MenuMark.image(model.mark)
+        let appName = t("app.name")
+        if window?.title != appName { window?.title = appName }
+        symbol.accessibilityDescription = model.mark == .problem ? t("app.warning") : appName
         if item?.button?.image !== symbol { item?.button?.image = symbol }
-        item?.button?.toolTip = "眠灯 · " + model.status
+        item?.button?.toolTip = t("app.name") + " · " + model.status
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -71,17 +78,35 @@ import SwiftUI
             menu.addItem(i)
             return i
         }
-        _ = row("眠灯 · " + model.status, action: nil)
-        _ = row("打开眠灯…", action: #selector(present), key: ",")
+        _ = row(t("app.name") + " · " + model.status, action: nil)
+        _ = row(t("app.open") + "…", action: #selector(present), key: ",")
         menu.addItem(.separator())
         for (i, mode) in LightMode.allCases.enumerated() {
-            let value = row(mode.label, action: #selector(modeSelected(_:)))
+            let value = row(t.mode(mode), action: #selector(modeSelected(_:)))
             value.tag = i
             value.state = (mode == model.rules.mode ? .on : .off)
         }
         menu.addItem(.separator())
-        _ = row("睡眠专注模式设置…", action: #selector(openGuide))
-        _ = row("恢复亮度并退出", action: #selector(terminate), key: "q")
+        _ = row(t("app.focus"), action: #selector(openGuide))
+        let languages = NSMenu(title: t("language.menu"))
+        for language in InterfaceLanguage.allCases {
+            let option = NSMenuItem(
+                title: t.title(language), action: #selector(languageSelected(_:)), keyEquivalent: "")
+            option.target = self
+            option.representedObject = language.rawValue
+            option.state = model.language == language ? .on : .off
+            languages.addItem(option)
+        }
+        let languageItem = NSMenuItem(title: languages.title, action: nil, keyEquivalent: "")
+        languageItem.submenu = languages
+        menu.addItem(languageItem)
+        _ = row(t("app.quitRestore"), action: #selector(terminate), key: "q")
+    }
+    @objc func languageSelected(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let value = InterfaceLanguage(rawValue: raw) else {
+            return
+        }
+        model.language = value
     }
     @objc func modeSelected(_ item: NSMenuItem) {
         guard !model.busy, LightMode.allCases.indices.contains(item.tag) else { return }
@@ -98,7 +123,7 @@ import SwiftUI
             let panel = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: ControlPanel.width, height: 510),
                 styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            panel.title = "眠灯"
+            panel.title = t("app.name")
             panel.isReleasedWhenClosed = false
             panel.titlebarAppearsTransparent = true
             panel.isMovableByWindowBackground = true
